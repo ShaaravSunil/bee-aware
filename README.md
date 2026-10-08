@@ -16,7 +16,7 @@ Vite serves the static interface only. The `/api/analyze` and `/api/chat` endpoi
 
 - The Check page starts with a pesticide-label image upload. Choosing an image immediately sends it to the same-origin Worker for label identification, bee/human-safety context, and a weather assessment when weather data is available.
 - The image is not saved by the app. It is sent to OpenAI through the Worker; the Worker uses `store: false` for Responses API calls.
-- The Location page is linked from Profile. Browser geolocation is requested only when the user taps its button. Coordinates are saved in local storage, used for Open-Meteo weather, and are not sent to OpenAI. If no saved location exists, Cloudflare's approximate network location is used when available.
+- Location and Prompts have their own tabs in the main navigation. Browser geolocation is requested only when the user taps its button. Coordinates are saved in local storage, used for Open-Meteo weather, and are not sent to OpenAI. If no saved location exists, Cloudflare's approximate network location is used when available.
 - The Prompts page lets users edit and persist local prompt templates. Those templates are included in later label analysis and chat calls. Fixed safety instructions on the server cannot be overridden by editable prompts.
 - Ask AI sends the current conversation to OpenAI. Chat messages remain in page memory and are not stored by the app.
 - My Pesticides history and settings are stored in browser local storage.

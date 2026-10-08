@@ -24,6 +24,8 @@ const tabs: Array<{ id: Screen; label: string; icon: string }> = [
   { id: 'learn', label: 'Learn', icon: '✿' },
   { id: 'profile', label: 'Profile', icon: '◉' },
   { id: 'chat', label: 'Ask AI', icon: '✦' },
+  { id: 'location', label: 'Location', icon: '⌖' },
+  { id: 'prompts', label: 'Prompts', icon: '✎' },
 ]
 
 const weatherOptions = ['Clear', 'Cloudy', 'Windy', 'Rain nearby', 'Not recorded']
