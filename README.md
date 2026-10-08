@@ -14,14 +14,16 @@ Vite serves the static interface only. The `/api/analyze` and `/api/chat` endpoi
 
 ## App behavior
 
-- Check is the starting page. Main tabs are Check, Safety, Profile, Chat, Location, and Prompts.
+- Check is the starting page. Main destinations are Check, Chat, Safety, Location, Prompts, and Profile, shown in a desktop sidebar and a single-row mobile menu.
 - Emergency remembers the latest identified pesticide on this device, including its name, ingredients, concentration, and EPA registration number when available. It shows matching curated ingredient precautions and a product-label lookup alongside official emergency contacts. If no ingredient guide matches, it directs users to the exact label and Poison Control for product-specific guidance. It never uses an AI-generated treatment recommendation.
 - The Check page starts with a pesticide-label image upload. Choosing an image immediately sends it to the same-origin Worker for label identification, bee/human-safety context, and a weather assessment when weather data is available.
 - The image is not saved by the app. It is sent to OpenAI through the Worker; the Worker uses `store: false` for Responses API calls.
 - Location and Prompts have their own tabs in the main navigation. Browser geolocation is requested only when the user taps its button. Coordinates are saved in local storage, used for Open-Meteo weather, and are not sent to OpenAI. If no saved location exists, Cloudflare's approximate network location is used when available.
-- The Prompts page lets users edit and persist local prompt templates, with the Chat prompt listed first. Those templates are included in later label analysis and chat calls. Fixed safety instructions on the server cannot be overridden by editable prompts.
+- The Prompts page shows one editor at a time for Chat, Label, Bee safety, and Weather. Switching editors preserves drafts; Save changes persists all four prompts for later requests. Fixed safety instructions on the server cannot be overridden by editable prompts.
 - Chat sends the current conversation to OpenAI and renders CommonMark and GitHub-flavored Markdown, including tables, task lists, links, and code blocks. Raw HTML is not executed. Chat messages remain in page memory and are not stored by the app.
-- My Pesticides history and settings are stored in browser local storage.
+- Settings and previously saved checks remain in browser local storage. Profile provides local-data controls; the reference-source preference does not change the AI photo-check workflow.
+
+The interface uses DM Sans, warm white surfaces, honey accents, and deep green controls. Result cards separate bee risk, people safety, and weather; label details and sources expand on demand. The uploaded-photo preview is compact and can be selected to choose a new photo. Keyboard focus, reduced motion, and large tap targets are supported.
 
 Always verify the exact product, crop, and use on its current label. AI output and this guide are educational only—not product clearance, medical advice, or agronomic advice.
 
