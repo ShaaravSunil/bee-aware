@@ -392,8 +392,8 @@ function CheckScreen({ prompts, savedLocation }: { prompts: PromptSet; savedLoca
         <input ref={inputRef} id="label-upload" type="file" accept="image/*" capture="environment" onChange={onFileChange} disabled={busy} />
         <span className="upload-icon" aria-hidden="true">{busy ? <span className="upload-spinner" /> : '↑'}</span>
         <strong>{busy ? 'Reading your label…' : 'Upload a pesticide label'}</strong>
-        <span>{busy ? 'Identifying ingredients · checking bee and human safety · reviewing local weather' : 'Tap to take a photo or choose an image'}</span>
-        {!busy && <span className="upload-cta">Choose image</span>}
+        <span className="upload-hint">{busy ? 'Identifying ingredients · checking bee and human safety · reviewing local weather' : 'Take a photo or choose an image from your device'}</span>
+        {!busy && <span className="upload-cta">Choose label image</span>}
       </label>
     </div>
 
