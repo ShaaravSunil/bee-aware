@@ -1,50 +1,41 @@
 # Bee Chemistry · Field Guide
 
-A React, Vite, and TypeScript field guide for checking pesticide active ingredients against a curated honey bee risk catalog. The site is served as static files, with one Cloudflare Pages Function (`/api/chat`) acting as a small server-side proxy for the optional OpenAI chat. There is no database or account system.
+A React, Vite, and TypeScript field guide for honey bee and pesticide awareness. The frontend is static; a small Cloudflare Worker handles the optional OpenAI calls and weather lookup. There is no database or account system.
 
 ## Run locally
 
 ```bash
 npm install
 npm run dev
+npm run build
 ```
 
-Create a production build with `npm run build`.
-
-The regular Vite dev server does not run Cloudflare Pages Functions, so the chat endpoint is only available in a Cloudflare deployment or through the optional Wrangler Pages dev server.
+Vite serves the static interface only. The `/api/analyze` and `/api/chat` endpoints run after deploying with the included Cloudflare Worker configuration.
 
 ## App behavior
 
-- Learn, Check, My Pesticides, Safety, and Profile screens are available from the bottom navigation.
-- The catalog is bundled in `src/data.ts`; results are educational ingredient-level screens and link to source material and EPA product labels.
-- Confirmed checks are saved in browser local storage. Label photos are previewed locally and are not retained.
-- Voice search uses the browser's speech feature. Processing depends on browser settings and may use the browser vendor's speech service; typing is always available.
-- Ask AI sends the current conversation to the OpenAI Responses API through a same-origin Pages Function. Chat messages stay in page memory and are not stored by this app. The function uses `store: false` for API responses.
-- Location is manual and weather is selected manually. The app does not request GPS or fetch weather.
+- The Check page starts with a pesticide-label image upload. Choosing an image immediately sends it to the same-origin Worker for label identification, bee/human-safety context, and a weather assessment when weather data is available.
+- The image is not saved by the app. It is sent to OpenAI through the Worker; the Worker uses `store: false` for Responses API calls.
+- The Location page is linked from Profile. Browser geolocation is requested only when the user taps its button. Coordinates are saved in local storage, used for Open-Meteo weather, and are not sent to OpenAI. If no saved location exists, Cloudflare's approximate network location is used when available.
+- The Prompts page lets users edit and persist local prompt templates. Those templates are included in later label analysis and chat calls. Fixed safety instructions on the server cannot be overridden by editable prompts.
+- Ask AI sends the current conversation to OpenAI. Chat messages remain in page memory and are not stored by the app.
+- My Pesticides history and settings are stored in browser local storage.
 
-Always verify the exact product, crop, and use on its current label. The guide is not medical or agronomic advice.
+Always verify the exact product, crop, and use on its current label. AI output and this guide are educational only—not product clearance, medical advice, or agronomic advice.
 
-## Deploy to Cloudflare Pages and set the OpenAI secret
+## Deploy to a Cloudflare Worker with static assets
 
-1. Push this folder to a GitHub repository.
-2. In Cloudflare, open **Workers & Pages** → **Create application** → **Pages** → **Import an existing Git repository**.
-3. Set the build command to `npm run build` and the build output directory to `dist`. Keep `functions/` at the repository root; Cloudflare Pages detects it automatically.
-4. In the Pages project, open **Settings** → **Variables and Secrets** (sometimes shown under **Environment variables**) and add a **Secret** named `OPENAI_API_KEY`. Paste the API key as the value and save. Add it to the Production environment, and also Preview if you intend to test chat on preview deployments. Do not use a `VITE_` prefix and do not put the key in React code, GitHub, or a committed `.env` file.
-5. Redeploy the project so the Function receives the secret. Cloudflare makes the value available server-side as `env.OPENAI_API_KEY`; the browser only calls `/api/chat` and never receives the key.
-6. Deploy. Cloudflare Pages will redeploy from future GitHub pushes.
+This repository includes `wrangler.jsonc` and `src/worker.ts`. They serve `dist/` as static assets and route `/api/analyze` and `/api/chat` through the Worker, avoiding the “variables cannot be added to a Worker that only has static assets” configuration problem.
 
-The Chat page offers GPT-6 Luna, GPT-6.1 Sol, and GPT-6 Astra. Model availability depends on the OpenAI API project associated with the key. The API request goes to the Responses API; the key is restricted to the Pages Function and is not bundled into `dist`.
+1. Build the site with `npm run build`.
+2. In Cloudflare **Workers & Pages**, create or open a Worker that uses this repository/configuration. The Wrangler configuration uses `dist` as its static asset directory and runs the Worker first for `/api/*`.
+3. In the Worker’s **Settings → Variables and Secrets**, add `OPENAI_API_KEY` as an encrypted **Secret** (not a plain variable). Do not use a `VITE_` prefix or put the key in React code, GitHub, or a committed `.env` file.
+4. Deploy with `npx wrangler deploy` from the repository root (or configure your Git integration to use the same Wrangler configuration). Deploy again after setting the secret.
 
-### Local Pages Function testing
+The API key is available only to Worker code and is never bundled into `dist/`. The Chat page offers GPT-6 Luna, GPT-6.1 Sol, and GPT-6 Astra; model availability depends on the OpenAI project associated with the key.
 
-The plain `npm run dev` starts Vite only. To test the Cloudflare Function locally, install/use Wrangler and create an ignored `.dev.vars` file in the repository root containing:
+### Git-integrated Cloudflare Pages alternative
 
-```text
-OPENAI_API_KEY=your_openai_api_key
-```
+The `functions/` directory also contains Pages Function handlers for `/api/analyze` and `/api/chat`. A Pages project can use build command `npm run build`, output directory `dist`, and an encrypted `OPENAI_API_KEY` in the Pages project’s **Settings → Variables and Secrets**. Keep `functions/` at the repository root. Do not configure a Pages project as a static-only Worker if you need API secrets or these routes.
 
-Then run `npm run build` followed by `npx wrangler pages dev dist`. Never commit `.dev.vars`; it is included in `.gitignore`.
-
-### Before sharing a public demo
-
-The Pages Function limits message size and output length, but the demo endpoint is still callable by anyone who can access the site. Configure Cloudflare rate limiting or Cloudflare Access for private previews, and set a spending limit/alert for the OpenAI project. Do not rely on the same-origin check as user authentication.
+The demo endpoint is callable by anyone who can access the site. Use Cloudflare Access or rate limiting for private previews, and set a spending limit/alert for the OpenAI project. The same-origin check is not user authentication.

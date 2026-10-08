@@ -1,7 +1,8 @@
-import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { ChangeEvent, DragEvent, FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { CheckRecord, EPA_LABEL_SEARCH, PesticideRecord, pesticides, Risk, riskLabels, STORAGE_KEY } from './data'
+import { defaultPrompts, PromptSet, PROMPT_STORAGE_KEY, readPrompts } from './prompts'
 
-type Screen = 'check' | 'history' | 'safety' | 'learn' | 'profile' | 'settings' | 'chat'
+type Screen = 'check' | 'history' | 'safety' | 'learn' | 'profile' | 'settings' | 'chat' | 'prompts' | 'location'
 type DataSource = 'local' | 'fda'
 type FdaEnforcementRecord = { recall_number?: string; reason_for_recall?: string; status?: string; classification?: string; report_date?: string; product_description?: string; recalling_firm?: string; distribution_pattern?: string }
 type SpeechRecognitionResult = { transcript: string }
@@ -27,11 +28,25 @@ const tabs: Array<{ id: Screen; label: string; icon: string }> = [
 
 const weatherOptions = ['Clear', 'Cloudy', 'Windy', 'Rain nearby', 'Not recorded']
 const SOURCE_KEY = 'bee-chemistry-source-v1'
+const LOCATION_KEY = 'bee-chemistry-location-v1'
 const FDA_ENFORCEMENT_API = 'https://api.fda.gov/food/enforcement.json'
+
+type SavedLocation = { latitude: number; longitude: number; accuracy: number; savedAt: string }
+
+function readSavedLocation(): SavedLocation | null {
+  try {
+    const saved: unknown = JSON.parse(window.localStorage.getItem(LOCATION_KEY) ?? 'null')
+    if (!saved || typeof saved !== 'object') return null
+    const value = saved as Partial<SavedLocation>
+    if (typeof value.latitude !== 'number' || typeof value.longitude !== 'number' || typeof value.accuracy !== 'number' || typeof value.savedAt !== 'string') return null
+    if (value.latitude < -90 || value.latitude > 90 || value.longitude < -180 || value.longitude > 180) return null
+    return value as SavedLocation
+  } catch { return null }
+}
 
 function screenFromHash(): Screen {
   const hash = window.location.hash.replace('#', '')
-  return hash === 'settings' || tabs.some((tab) => tab.id === hash) ? (hash as Screen) : 'learn'
+  return hash === 'settings' || hash === 'prompts' || hash === 'location' || tabs.some((tab) => tab.id === hash) ? (hash as Screen) : 'learn'
 }
 
 function todayLocal() {
@@ -57,6 +72,8 @@ function Arrow() { return <span aria-hidden="true">→</span> }
 function App() {
   const [screen, setScreen] = useState<Screen>(screenFromHash)
   const [history, setHistory] = useState<CheckRecord[]>(readHistory)
+  const [prompts, setPrompts] = useState<PromptSet>(readPrompts)
+  const [savedLocation, setSavedLocation] = useState<SavedLocation | null>(readSavedLocation)
   const [dataSource, setDataSource] = useState<DataSource>(readDataSource)
   const [fdaRecords, setFdaRecords] = useState<FdaEnforcementRecord[]>([])
   const [fdaLoading, setFdaLoading] = useState(false)
@@ -128,6 +145,14 @@ function App() {
     setScreen(next)
     setSearchMessage('')
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function savePrompts(next: PromptSet) {
+    try {
+      window.localStorage.setItem(PROMPT_STORAGE_KEY, JSON.stringify(next))
+      setPrompts(next)
+      return true
+    } catch { return false }
   }
 
   function choosePesticide(pesticide: PesticideRecord) {
@@ -265,12 +290,14 @@ function App() {
 
     <main className="main-content" id="main-content">
       {screen === 'learn' && <LearnScreen onCheck={() => navigate('check')} onSafety={() => navigate('safety')} />}
-      {screen === 'check' && <CheckScreen query={query} setQuery={(value) => { setQuery(value); setSelected(null); setResult(null); setFdaRecords([]); setFdaMessage(''); setSearchMessage('') }} suggestions={suggestions} selected={selected} choose={choosePesticide} onSubmit={checkPesticide} message={searchMessage} setMessage={setSearchMessage} onPhotoChange={onPhotoChange} photoUrl={photoUrl} photoName={photoName} photoPending={photoPending} confirmPhoto={confirmPhoto} cancelPhoto={discardPhoto} location={location} setLocation={setLocation} date={date} setDate={setDate} weather={weather} setWeather={setWeather} voiceMessage={voiceMessage} onVoice={startVoiceSearch} result={result} onSafety={() => navigate('safety')} dataSource={dataSource} fdaRecords={fdaRecords} fdaLoading={fdaLoading} fdaMessage={fdaMessage} onUseLocal={() => { setDataSource('local'); setFdaRecords([]); setFdaMessage('') }} />}
+      {screen === 'check' && <CheckScreen prompts={prompts} savedLocation={savedLocation} />}
       {screen === 'history' && <HistoryScreen history={history} onOpen={openResult} storageNote={storageNote} />}
       {screen === 'safety' && <SafetyScreen />}
-      {screen === 'profile' && <ProfileScreen historyCount={history.length} storageNote={storageNote} onClear={clearHistory} dataSource={dataSource} onSettings={() => navigate('settings')} />}
+      {screen === 'profile' && <ProfileScreen historyCount={history.length} storageNote={storageNote} onClear={clearHistory} dataSource={dataSource} onSettings={() => navigate('settings')} onPrompts={() => navigate('prompts')} onLocation={() => navigate('location')} />}
       {screen === 'settings' && <SettingsScreen dataSource={dataSource} onChange={(source) => { setDataSource(source); setFdaRecords([]); setFdaMessage(''); setResult(null) }} />}
-      {screen === 'chat' && <ChatScreen />}
+      {screen === 'chat' && <ChatScreen prompts={prompts} onPrompts={() => navigate('prompts')} />}
+      {screen === 'prompts' && <PromptsScreen prompts={prompts} onSave={savePrompts} />}
+      {screen === 'location' && <LocationScreen savedLocation={savedLocation} onSave={(next) => { try { window.localStorage.setItem(LOCATION_KEY, JSON.stringify(next)); setSavedLocation(next); return true } catch { return false } }} onClear={() => { try { window.localStorage.removeItem(LOCATION_KEY); setSavedLocation(null); return true } catch { return false } }} />}
     </main>
 
     <nav className="bottom-nav" aria-label="Main navigation">{tabs.map((tab) => <a href={`#${tab.id}`} key={tab.id} className={screen === tab.id ? 'active' : ''} aria-current={screen === tab.id ? 'page' : undefined} onClick={(event) => { if (screen === tab.id) { event.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }) } }}><span className="tab-icon" aria-hidden="true">{tab.icon}</span><span>{tab.label}</span></a>)}</nav>
@@ -288,31 +315,99 @@ function LearnScreen({ onCheck, onSafety }: { onCheck: () => void; onSafety: () 
   </section>
 }
 
-type CheckScreenProps = {
-  query: string; setQuery: (value: string) => void; suggestions: PesticideRecord[]; selected: PesticideRecord | null; choose: (pesticide: PesticideRecord) => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void; message: string; setMessage: (value: string) => void; onPhotoChange: (event: ChangeEvent<HTMLInputElement>) => void; photoUrl: string; photoName: string; photoPending: boolean; confirmPhoto: () => void; cancelPhoto: () => void; location: string; setLocation: (value: string) => void; date: string; setDate: (value: string) => void; weather: string; setWeather: (value: string) => void; voiceMessage: string; onVoice: () => void; result: PesticideRecord | null; onSafety: () => void; dataSource: DataSource; fdaRecords: FdaEnforcementRecord[]; fdaLoading: boolean; fdaMessage: string; onUseLocal: () => void
+type Identification = { identified: boolean; product_name: string; active_ingredients: string[]; concentration: string; epa_registration_number: string; confidence: string; evidence: string; visible_directions: string[] }
+type BeeAnalysis = { bee_risk: string; bee_summary: string; human_safety: string; safer_practices: string[]; alternatives: string[]; evidence_note: string; label_caveat: string }
+type WeatherAnalysis = { assessment: string; summary: string; factors: string[]; label_check: string }
+type PesticideAnalysis = { identification: Identification; toxicity: BeeAnalysis | null; weather: WeatherAnalysis | null; weather_data: { area: string; current: Record<string, unknown>; next_hours: Array<Record<string, unknown>> } | null; sources: Array<{ label: string; url: string }> }
+
+async function prepareLabelImage(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) throw new Error('Choose an image file of the pesticide label.')
+  if (file.size > 15 * 1024 * 1024) throw new Error('That image is too large. Choose a photo under 15 MB.')
+  const bitmap = await createImageBitmap(file)
+  const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+  const context = canvas.getContext('2d')
+  if (!context) { bitmap.close(); throw new Error('This browser cannot prepare the selected image.') }
+  context.fillStyle = '#ffffff'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error('Could not read this image. Try a JPEG or PNG photo.')), 'image/jpeg', 0.8))
+  if (blob.size > 2_800_000) throw new Error('That label photo is still too large after compression. Try a smaller or lower-resolution image.')
+  return await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read this image.'))
+    reader.onerror = () => reject(new Error('Could not read this image.'))
+    reader.readAsDataURL(blob)
+  })
 }
 
-function CheckScreen(props: CheckScreenProps) {
-  const { query, setQuery, suggestions, selected, choose, onSubmit, message, setMessage, onPhotoChange, photoUrl, photoName, photoPending, confirmPhoto, cancelPhoto, location, setLocation, date, setDate, weather, setWeather, voiceMessage, onVoice, result, onSafety, dataSource, fdaRecords, fdaLoading, fdaMessage, onUseLocal } = props
-  return <section className="check-screen">
-    <div className="page-heading"><div><p className="eyebrow">Fast field check</p><h1>Know before<br /><em>you spray.</em></h1></div><p>Search an ingredient or brand name. Then verify the product label for your crop and use.</p></div>
-    <div className="check-layout"><div className="check-main">
-      <form className="search-card" onSubmit={onSubmit}>
-        <label className="field-label" htmlFor="pesticide-search">{dataSource === 'local' ? 'What pesticide are you checking?' : 'Search FDA food-enforcement records'}</label>
-        <div className="search-field"><span className="search-icon" aria-hidden="true">⌕</span><input id="pesticide-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Ingredient or product name" autoComplete="off" /><button type="button" className="voice-button" onClick={onVoice} aria-label="Search by voice">♩ <span>Voice</span></button></div>
-        {dataSource === 'local' && suggestions.length > 0 && !result && <div className="suggestions" role="listbox" aria-label="Catalog suggestions">{suggestions.map((item) => <button type="button" key={item.id} onClick={() => choose(item)} role="option" aria-selected={selected?.id === item.id}><span><strong>{item.name}</strong><small>{item.category}</small></span><span className={`mini-dot ${item.risk}`} /></button>)}</div>}
-        {voiceMessage && <p className="helper-message" aria-live="polite">{voiceMessage}</p>}
-        <p className="privacy-hint"><span>⌑</span> {dataSource === 'local' ? 'Your search stays on this device. Voice recognition may use your browser’s speech service.' : 'Your search term is sent to openFDA. FDA food-enforcement records do not assess pesticide residues or bee risk.'}</p>
-        <div className="search-actions"><button type="submit" className="primary-button" disabled={fdaLoading}>{fdaLoading ? 'Searching FDA…' : dataSource === 'local' ? 'Check bee risk' : 'Search FDA records'} <Arrow /></button><label className="photo-button"><input type="file" accept="image/*" capture="environment" onChange={onPhotoChange} /><span aria-hidden="true">▧</span> Take label photo</label></div>
-        {message && <p className="form-message" role="status">{message} {query.trim() && !suggestions.length && <a href={EPA_LABEL_SEARCH} target="_blank" rel="noreferrer">Search EPA database <Arrow /></a>}</p>}
-      </form>
+function CheckScreen({ prompts, savedLocation }: { prompts: PromptSet; savedLocation: SavedLocation | null }) {
+  const [preview, setPreview] = useState('')
+  const [analysis, setAnalysis] = useState<PesticideAnalysis | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
 
-      {photoUrl && <section className="photo-confirmation" aria-labelledby="photo-title"><div className="photo-preview"><img src={photoUrl} alt="Preview of pesticide label photo" /></div><div className="photo-details"><p className="eyebrow">Photo stays on this device</p><h2 id="photo-title">Confirm the product</h2><p>We do not scan or upload this image. Enter the name or active ingredient shown on the label, then select a matching catalog result.</p><div className="selected-file">▧ {photoName}</div>{photoPending && <div className="photo-actions"><button className="primary-button" onClick={confirmPhoto}>Confirm catalog match</button><button className="quiet-button" onClick={cancelPhoto}>Cancel</button></div>}</div></section>}
+  async function analyzeFile(file?: File) {
+    if (!file) return
+    setError('')
+    setAnalysis(null)
+    if (preview) URL.revokeObjectURL(preview)
+    const localPreview = URL.createObjectURL(file)
+    setPreview(localPreview)
+    setBusy(true)
+    try {
+      const imageDataUrl = await prepareLabelImage(file)
+      const response = await fetch('/api/analyze', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageDataUrl, prompts, location: savedLocation ? { latitude: savedLocation.latitude, longitude: savedLocation.longitude } : undefined }),
+      })
+      const raw = await response.text()
+      let payload: PesticideAnalysis & { error?: string }
+      try { payload = JSON.parse(raw) as PesticideAnalysis & { error?: string } }
+      catch { throw new Error(`The analysis endpoint returned an unexpected response (${response.status}). Check that the Cloudflare Worker chat/analyze routes are deployed.`) }
+      if (!response.ok) throw new Error(payload.error || 'The label analysis could not be completed.')
+      setAnalysis(payload)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The label could not be analyzed. Try another image.')
+    } finally {
+      setBusy(false)
+      if (inputRef.current) inputRef.current.value = ''
+    }
+  }
 
-      {result && <ResultCard pesticide={result} onSafety={onSafety} />}
-      {dataSource === 'fda' && (fdaMessage || fdaLoading) && <FdaResults records={fdaRecords} message={fdaMessage} loading={fdaLoading} onUseLocal={onUseLocal} />}
-    </div><aside className="context-card"><div className="context-heading"><span className="context-icon">⌖</span><div><strong>Field context</strong><small>Optional · saved on this device</small></div></div><label htmlFor="location">Location or field name</label><input id="location" value={location} onChange={(event) => setLocation(event.target.value)} placeholder="e.g. North orchard" /><label htmlFor="check-date">Date checked</label><input id="check-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} /><label htmlFor="weather">Weather at application</label><select id="weather" value={weather} onChange={(event) => setWeather(event.target.value)}>{weatherOptions.map((option) => <option key={option}>{option}</option>)}</select><p className="context-foot">We do not request your GPS location or fetch weather data.</p></aside></div>
-    <div className="catalog-reminder"><span>?</span><p>Can’t find the product? Search by the active ingredient or EPA Registration Number. A product can contain more than one active ingredient.</p><a href={EPA_LABEL_SEARCH} target="_blank" rel="noreferrer">EPA label search <Arrow /></a></div>
+  function onFileChange(event: ChangeEvent<HTMLInputElement>) { void analyzeFile(event.target.files?.[0]) }
+  function onDrop(event: DragEvent<HTMLLabelElement>) { event.preventDefault(); void analyzeFile(event.dataTransfer.files?.[0]) }
+  const weatherClass = (value: string) => value === 'avoid' || value === 'toxic' ? 'toxic' : value === 'favorable' || value === 'lower' ? 'lower' : 'caution'
+  const weatherLabel = (value: string) => ({ avoid: 'Avoid application conditions', caution: 'Weather caution', favorable: 'Weather appears favorable', unknown: 'Weather unknown' }[value] ?? 'Weather unknown')
+
+  return <section className="check-screen image-check-screen">
+    <div className="image-check-heading"><p className="eyebrow">Fast field check</p><h1>Check a <em>pesticide.</em></h1></div>
+    <div className="image-upload-card">
+      <label className={`image-dropzone ${busy ? 'is-busy' : ''}`} htmlFor="label-upload" onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
+        <input ref={inputRef} id="label-upload" type="file" accept="image/*" capture="environment" onChange={onFileChange} disabled={busy} />
+        <span className="upload-icon" aria-hidden="true">{busy ? <span className="upload-spinner" /> : '↑'}</span>
+        <strong>{busy ? 'Reading your label…' : 'Upload a pesticide label'}</strong>
+        <span>{busy ? 'Identifying ingredients · checking bee and human safety · reviewing local weather' : 'Tap to take a photo or choose an image'}</span>
+        {!busy && <span className="upload-cta">Choose image</span>}
+      </label>
+    </div>
+
+    {preview && <div className="analysis-layout"><div className="analysis-image"><img src={preview} alt="Selected pesticide label preview" /><p className="upload-privacy">The photo is sent to OpenAI for analysis and is not saved by Bee Chemistry. Weather uses your saved location if available; otherwise it uses Cloudflare’s approximate network location. <a href="#location">Location settings</a></p>{!busy && <button className="quiet-button" onClick={() => inputRef.current?.click()}>Analyze another label</button>}</div>
+      {busy && <div className="analysis-progress" role="status"><span className="upload-spinner" /><strong>Analyzing label and conditions</strong><small>This can take a few moments.</small></div>}
+      {error && <p className="chat-error" role="alert">{error}</p>}
+      {analysis && <div className="analysis-results" aria-live="polite">
+        <section className="analysis-card"><p className="eyebrow">Label identification · {analysis.identification.confidence || 'confidence not reported'}</p>{analysis.identification.identified ? <><h2>{analysis.identification.product_name || 'Pesticide identified'}</h2><p><strong>Active ingredient{analysis.identification.active_ingredients.length === 1 ? '' : 's'}:</strong> {analysis.identification.active_ingredients.join(', ')}</p>{analysis.identification.concentration && <p><strong>Concentration:</strong> {analysis.identification.concentration}</p>}{analysis.identification.epa_registration_number && <p><strong>EPA Reg. No.:</strong> {analysis.identification.epa_registration_number}</p>}{analysis.identification.evidence && <p className="analysis-muted">{analysis.identification.evidence}</p>}{analysis.identification.visible_directions?.length > 0 && <div><h3>Directions visible in the photo</h3><ul>{analysis.identification.visible_directions.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}</> : <><h2>Couldn’t confidently identify this label</h2><p>{analysis.identification.evidence || 'Try a clearer, well-lit image with the product name and active ingredient visible.'}</p></>}</section>
+        {analysis.toxicity && <section className="analysis-card"><div className={`analysis-banner ${weatherClass(analysis.toxicity.bee_risk)}`}><span className="banner-kicker">AI-ASSISTED INGREDIENT SCREEN</span><strong>{riskLabels[analysis.toxicity.bee_risk as Risk] || 'Bee risk needs verification'}</strong></div><h2>Pollinator and people safety</h2><p>{analysis.toxicity.bee_summary}</p><h3>Human safety</h3><p>{analysis.toxicity.human_safety}</p>{analysis.toxicity.safer_practices?.length > 0 && <><h3>Reduce exposure</h3><ul>{analysis.toxicity.safer_practices.map((item, index) => <li key={index}>{item}</li>)}</ul></>}{analysis.toxicity.alternatives?.length > 0 && <><h3>Consider first</h3><ul>{analysis.toxicity.alternatives.map((item, index) => <li key={index}>{item}</li>)}</ul></>}{analysis.toxicity.evidence_note && <p className="analysis-muted">{analysis.toxicity.evidence_note}</p>}</section>}
+        {analysis.weather && <section className="analysis-card"><div className={`analysis-banner ${weatherClass(analysis.weather.assessment)}`}><span className="banner-kicker">WEATHER · {analysis.weather_data?.area || 'LOCATION UNAVAILABLE'}</span><strong>{weatherLabel(analysis.weather.assessment)}</strong></div><p>{analysis.weather.summary}</p>{analysis.weather.factors?.length > 0 && <ul>{analysis.weather.factors.map((item, index) => <li key={index}>{item}</li>)}</ul>}{analysis.weather_data?.current && <p className="analysis-muted">Now: {String(analysis.weather_data.current.temperature_2m ?? '—')}° · wind {String(analysis.weather_data.current.wind_speed_10m ?? '—')} km/h · gusts {String(analysis.weather_data.current.wind_gusts_10m ?? '—')} km/h · rain {String(analysis.weather_data.current.precipitation ?? '—')} mm</p>}{analysis.weather.label_check && <p className="analysis-muted">{analysis.weather.label_check}</p>}</section>}
+        {analysis.sources?.length > 0 && <div className="analysis-sources">{analysis.sources.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.label} ↗</a>)}</div>}
+        <p className="analysis-disclaimer">AI can misread labels or get safety details wrong. This is not a product clearance or medical advice. Weather is an estimate and may not represent your exact field. Always follow the current EPA-registered label and check conditions at the application site.</p>
+      </div>}
+    </div>}
   </section>
 }
 
@@ -333,6 +428,43 @@ function SafetyScreen() {
   return <section className="standard-screen"><div className="page-heading"><div><p className="eyebrow">People first</p><h1>Safety in the<br /><em>field and home.</em></h1></div><p>Use the pesticide label for product-specific instructions. Get expert help if exposure may have happened.</p></div><div className="safety-grid"><article className="safety-card child-safety"><span className="safety-icon">⌂</span><p className="eyebrow">Children</p><h2>Keep exposure low.</h2><ul><li>Store pesticides locked up, in original containers, away from food and children.</li><li>Keep children and pets out of treated areas for the label’s full re-entry interval.</li><li>After possible exposure, follow the product label and contact Poison Control promptly.</li></ul><a href="https://www.poison.org/common-and-dangerous-poisons" target="_blank" rel="noreferrer">Poison Control: children and exposure <Arrow /></a></article><article className="safety-card older-safety"><span className="safety-icon">♡</span><p className="eyebrow">Older adults</p><h2>Make the label easier to follow.</h2><ul><li>Ask someone to help read PPE, mixing, and re-entry directions if print is difficult.</li><li>Use the exact label precautions; do not handle product without required protection.</li><li>For symptoms or possible exposure, get advice rather than waiting for symptoms to worsen.</li></ul><a href="https://www.epa.gov/pesticide-worker-safety/case-pesticide-poisoning" target="_blank" rel="noreferrer">EPA: pesticide poisoning guidance <Arrow /></a></article></div><div className="safety-bottom"><div><strong>Need help now?</strong><span>For unconsciousness, trouble breathing, or convulsions, call 911.</span></div><a href="tel:18002221222">Poison Control <strong>1-800-222-1222</strong></a></div><p className="medical-note">This guide is educational and does not diagnose or treat illness. Follow the product label and directions from emergency or poison control professionals.</p></section>
 }
 
+function PromptsScreen({ prompts, onSave }: { prompts: PromptSet; onSave: (next: PromptSet) => boolean }) {
+  const [draft, setDraft] = useState(prompts)
+  const [notice, setNotice] = useState('')
+  useEffect(() => setDraft(prompts), [prompts])
+  const fields: Array<{ key: keyof PromptSet; title: string; description: string }> = [
+    { key: 'identification', title: '1 · Identify the label', description: 'Sent with the uploaded label image. Controls product, active ingredient, and visible direction extraction.' },
+    { key: 'toxicity', title: '2 · Assess bee and human safety', description: 'Sent after a pesticide is identified, along with any matching curated guide facts.' },
+    { key: 'weather', title: '3 · Assess application weather', description: 'Sent with current conditions and the next six hourly weather readings.' },
+    { key: 'assistant', title: 'Ask AI assistant', description: 'Sets the behavior of the separate Ask AI chat page.' },
+  ]
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (fields.some(({ key }) => !draft[key].trim())) { setNotice('Each prompt needs some text.'); return }
+    setNotice(onSave(draft) ? 'Prompts saved on this device. Future AI requests will use them.' : 'Could not save prompts in this browser. Check local storage settings.')
+  }
+  return <section className="standard-screen prompts-screen"><div className="page-heading"><div><p className="eyebrow">Personalize the AI</p><h1>Prompt <em>library.</em></h1></div><p>These saved instructions are included in each future label analysis and Ask AI request.</p></div><div className="settings-warning"><strong>Prompts are sent to the AI with your request.</strong><p>They are saved in this browser only. The app also applies fixed safety requirements that cannot be edited here, so AI results remain educational and never replace the exact product label.</p></div><form className="prompt-editor" onSubmit={save}>{fields.map(({ key, title, description }) => <label className="prompt-field" key={key}><span><strong>{title}</strong><small>{description}</small></span><textarea value={draft[key]} maxLength={5000} rows={key === 'assistant' ? 5 : 8} onChange={(event) => { setDraft((current) => ({ ...current, [key]: event.target.value })); setNotice('') }} /></label>)}<div className="prompt-actions"><button className="primary-button" type="submit">Save prompts <Arrow /></button><button className="quiet-button" type="button" onClick={() => { setDraft(defaultPrompts); setNotice('Defaults loaded into the editor. Save to apply them.') }}>Restore defaults</button><span aria-live="polite">{notice}</span></div></form></section>
+}
+
+function LocationScreen({ savedLocation, onSave, onClear }: { savedLocation: SavedLocation | null; onSave: (next: SavedLocation) => boolean; onClear: () => boolean }) {
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+  function requestLocation() {
+    setNotice('')
+    if (!navigator.geolocation) { setNotice('This browser does not support location. Weather can use an approximate network location instead.'); return }
+    setBusy(true)
+    navigator.geolocation.getCurrentPosition((position) => {
+      const next: SavedLocation = { latitude: position.coords.latitude, longitude: position.coords.longitude, accuracy: position.coords.accuracy, savedAt: new Date().toISOString() }
+      setNotice(onSave(next) ? 'Location saved on this device.' : 'Could not save this location. Check browser storage settings.')
+      setBusy(false)
+    }, (error) => {
+      setNotice(error.code === error.PERMISSION_DENIED ? 'Location permission was denied. You can enable it in your browser’s site settings, or continue with approximate network weather.' : error.code === error.TIMEOUT ? 'Location lookup timed out. Try again or continue with approximate network weather.' : 'The browser could not determine your location. You can still use the app with approximate network weather.')
+      setBusy(false)
+    }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 })
+  }
+  return <section className="standard-screen location-screen"><div className="page-heading"><div><p className="eyebrow">Local field settings</p><h1>Your <em>location.</em></h1></div><p>Save this device’s location once for more relevant weather checks on future label photos.</p></div><article className="location-panel"><span className="location-icon" aria-hidden="true">⌖</span><div className="location-copy"><h2>{savedLocation ? 'Location saved' : 'No saved location'}</h2><p>{savedLocation ? `Coordinates ${savedLocation.latitude.toFixed(3)}, ${savedLocation.longitude.toFixed(3)} · accuracy about ${Math.round(savedLocation.accuracy)} m` : 'The app can use an approximate location from the network instead. Saving your location is optional.'}</p>{savedLocation && <small>Saved {new Date(savedLocation.savedAt).toLocaleString()}</small>}</div></article><div className="location-actions"><button className="primary-button" type="button" onClick={requestLocation} disabled={busy}>{busy ? 'Getting location…' : savedLocation ? 'Update my location' : 'Use my current location'} <Arrow /></button>{savedLocation && <button className="danger-outline" type="button" onClick={() => { setNotice(onClear() ? 'Saved location removed from this device.' : 'Could not remove the saved location.') }}>Remove saved location</button>}</div>{notice && <p className="form-message" role="status">{notice}</p>}<div className="location-privacy"><strong>How location is used</strong><p>Only the coordinates and save time are kept in this browser’s local storage. When you upload a pesticide label, the coordinates are sent to the app’s Cloudflare endpoint so it can fetch weather from Open-Meteo. Coordinates are not sent to OpenAI or saved on the server. Without a saved location, the app uses Cloudflare’s approximate network location when available.</p><p>Your browser asks for permission only after you click the location button above. You can remove the saved location here at any time.</p></div></section>
+}
+
 type ChatMessage = { id: string; role: 'user' | 'assistant'; content: string }
 const CHAT_MODELS = [
   { id: 'gpt-6-luna', label: 'GPT-6 Luna · efficient' },
@@ -340,7 +472,7 @@ const CHAT_MODELS = [
   { id: 'gpt-6-astra', label: 'GPT-6 Astra · advanced' },
 ]
 
-function ChatScreen() {
+function ChatScreen({ prompts, onPrompts }: { prompts: PromptSet; onPrompts: () => void }) {
   const [model, setModel] = useState(CHAT_MODELS[0].id)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
@@ -367,7 +499,7 @@ function ChatScreen() {
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, messages: next.map(({ role, content }) => ({ role, content })) }),
+        body: JSON.stringify({ model, assistantPrompt: prompts.assistant, messages: next.map(({ role, content }) => ({ role, content })) }),
       })
       const payload = await response.json() as { reply?: string; error?: string }
       if (!response.ok) throw new Error(payload.error || 'The chat service could not complete that request.')
@@ -378,11 +510,11 @@ function ChatScreen() {
     } finally { setBusy(false) }
   }
 
-  return <section className="standard-screen chat-screen"><div className="page-heading"><div><p className="eyebrow">Bee Chemistry assistant</p><h1>Ask a <em>question.</em></h1></div><p>Explore pollinator science, understand labels, or ask how to use this field guide.</p></div><section className="chat-panel" aria-label="Chat with the Bee Chemistry assistant"><div className="chat-toolbar"><div><strong>OpenAI chat</strong><small>Messages are sent to OpenAI for a response. This chat is not saved by the app.</small></div><label htmlFor="chat-model">Model<select id="chat-model" value={model} onChange={(event) => setModel(event.target.value)} disabled={busy}>{CHAT_MODELS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label><button className="chat-clear" type="button" onClick={() => { setMessages([]); setError('') }} disabled={!messages.length || busy}>New chat</button></div><div className="chat-transcript" role="log" aria-live="polite" aria-relevant="additions text">{messages.length === 0 && <div className="chat-welcome"><span className="chat-sparkle">✦</span><h2>How can I help?</h2><p>Ask about honey bees, pesticide labels, pollinator-friendly practices, or what Bee Chemistry can and cannot tell you.</p><div className="chat-suggestions"><button type="button" onClick={() => setDraft('What does “toxic to bees” mean on this guide?')}>What does a bee-risk result mean?</button><button type="button" onClick={() => setDraft('What should I check on a pesticide label to protect pollinators?')}>How do I protect pollinators?</button></div></div>}{messages.map((message) => <article className={`chat-message ${message.role}`} key={message.id}><span className="chat-role">{message.role === 'user' ? 'You' : 'Bee Chemistry AI'}</span><p>{message.content}</p></article>)}{busy && <div className="chat-message assistant" role="status"><span className="chat-role">Bee Chemistry AI</span><p className="typing-indicator"><i /><i /><i /> Thinking…</p></div>}{error && <p className="chat-error" role="alert">{error}</p>}<div ref={conversationEnd} /></div><form className="chat-composer" onSubmit={sendMessage}><label className="sr-only" htmlFor="chat-input">Your message</label><textarea id="chat-input" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={4000} rows={2} placeholder="Ask a question…" disabled={busy} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} /><button className="primary-button" type="submit" disabled={busy || !draft.trim()}>{busy ? 'Sending…' : 'Send'} <Arrow /></button><small>Enter to send · Shift + Enter for a new line · up to 4,000 characters</small></form></section><aside className="chat-safety-note"><strong>Use care with pesticide decisions.</strong><p>AI answers can be incomplete or mistaken. They are educational only—not product clearance, medical advice, or a replacement for current EPA-registered label directions. For emergencies, use the Emergency button.</p></aside></section>
+  return <section className="standard-screen chat-screen"><div className="page-heading"><div><p className="eyebrow">Bee Chemistry assistant</p><h1>Ask a <em>question.</em></h1></div><p>Explore pollinator science, understand labels, or ask how to use this field guide.</p></div><section className="chat-panel" aria-label="Chat with the Bee Chemistry assistant"><div className="chat-toolbar"><div><strong>OpenAI chat</strong><small>Messages are sent to OpenAI for a response. This chat is not saved by the app.</small></div><label htmlFor="chat-model">Model<select id="chat-model" value={model} onChange={(event) => setModel(event.target.value)} disabled={busy}>{CHAT_MODELS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label><button className="chat-clear" type="button" onClick={onPrompts}>Prompts</button><button className="chat-clear" type="button" onClick={() => { setMessages([]); setError('') }} disabled={!messages.length || busy}>New chat</button></div><div className="chat-transcript" role="log" aria-live="polite" aria-relevant="additions text">{messages.length === 0 && <div className="chat-welcome"><span className="chat-sparkle">✦</span><h2>How can I help?</h2><p>Ask about honey bees, pesticide labels, pollinator-friendly practices, or what Bee Chemistry can and cannot tell you.</p><div className="chat-suggestions"><button type="button" onClick={() => setDraft('What does “toxic to bees” mean on this guide?')}>What does a bee-risk result mean?</button><button type="button" onClick={() => setDraft('What should I check on a pesticide label to protect pollinators?')}>How do I protect pollinators?</button></div></div>}{messages.map((message) => <article className={`chat-message ${message.role}`} key={message.id}><span className="chat-role">{message.role === 'user' ? 'You' : 'Bee Chemistry AI'}</span><p>{message.content}</p></article>)}{busy && <div className="chat-message assistant" role="status"><span className="chat-role">Bee Chemistry AI</span><p className="typing-indicator"><i /><i /><i /> Thinking…</p></div>}{error && <p className="chat-error" role="alert">{error}</p>}<div ref={conversationEnd} /></div><form className="chat-composer" onSubmit={sendMessage}><label className="sr-only" htmlFor="chat-input">Your message</label><textarea id="chat-input" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={4000} rows={2} placeholder="Ask a question…" disabled={busy} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} /><button className="primary-button" type="submit" disabled={busy || !draft.trim()}>{busy ? 'Sending…' : 'Send'} <Arrow /></button><small>Enter to send · Shift + Enter for a new line · up to 4,000 characters</small></form></section><aside className="chat-safety-note"><strong>Use care with pesticide decisions.</strong><p>AI answers can be incomplete or mistaken. They are educational only—not product clearance, medical advice, or a replacement for current EPA-registered label directions. For emergencies, use the Emergency button.</p></aside></section>
 }
 
-function ProfileScreen({ historyCount, storageNote, onClear, dataSource, onSettings }: { historyCount: number; storageNote: string; onClear: () => void; dataSource: DataSource; onSettings: () => void }) {
-  return <section className="standard-screen"><div className="page-heading"><div><p className="eyebrow">Your preferences</p><h1>Field <em>profile.</em></h1></div><p>A simple, local profile for this device.</p></div><div className="profile-panel"><div className="profile-avatar"><BeeMark /></div><div className="profile-info"><p className="eyebrow">No account required</p><h2>Local field user</h2><p>Your field checks stay in this browser. No profile, photo, location, or history is sent to a server.</p></div><span className="local-badge"><span className="live-dot" /> On this device</span></div><button className="profile-source-card" onClick={onSettings}><span className="setting-icon">⚙</span><span><strong>Data source settings</strong><small>Current source: {dataSource === 'local' ? 'Local bee-risk catalog' : 'FDA food-enforcement API'}</small></span><span className="row-arrow"><Arrow /></span></button><div className="profile-settings"><div><span className="setting-icon">▤</span><span><strong>Saved checks</strong><small>{historyCount} {historyCount === 1 ? 'entry' : 'entries'} in local history</small></span></div><div><span className="setting-icon">⌖</span><span><strong>Location</strong><small>Manual entry only; GPS is not requested</small></span></div><div><span className="setting-icon">▧</span><span><strong>Label photos</strong><small>Previewed on device; never saved to history</small></span></div></div>{storageNote && <p className="form-message">{storageNote}</p>}<div className="clear-history"><div><strong>Clear local history</strong><small>Remove all saved checks from this browser.</small></div><button className="danger-outline" onClick={onClear}>Clear history</button></div><p className="profile-source">Catalog last reviewed against links to U.S. EPA and Penn State Extension material. Confirm every use against the current label.</p></section>
+function ProfileScreen({ historyCount, storageNote, onClear, dataSource, onSettings, onPrompts, onLocation }: { historyCount: number; storageNote: string; onClear: () => void; dataSource: DataSource; onSettings: () => void; onPrompts: () => void; onLocation: () => void }) {
+  return <section className="standard-screen"><div className="page-heading"><div><p className="eyebrow">Your preferences</p><h1>Field <em>profile.</em></h1></div><p>A simple, local profile for this device.</p></div><div className="profile-panel"><div className="profile-avatar"><BeeMark /></div><div className="profile-info"><p className="eyebrow">No account required</p><h2>Local field user</h2><p>Your field checks stay in this browser. Label photos are sent to OpenAI only when you submit one for analysis; the app does not save them.</p></div><span className="local-badge"><span className="live-dot" /> On this device</span></div><button className="profile-source-card" onClick={onLocation}><span className="setting-icon">⌖</span><span><strong>Location & weather</strong><small>Save your browser location locally for weather checks</small></span><span className="row-arrow"><Arrow /></span></button><button className="profile-source-card" onClick={onPrompts}><span className="setting-icon">✎</span><span><strong>AI prompt library</strong><small>Review and edit the prompts used for analysis and chat</small></span><span className="row-arrow"><Arrow /></span></button><button className="profile-source-card" onClick={onSettings}><span className="setting-icon">⚙</span><span><strong>Data source settings</strong><small>Current source: {dataSource === 'local' ? 'Local bee-risk catalog' : 'FDA food-enforcement API'}</small></span><span className="row-arrow"><Arrow /></span></button><div className="profile-settings"><div><span className="setting-icon">▤</span><span><strong>Saved checks</strong><small>{historyCount} {historyCount === 1 ? 'entry' : 'entries'} in local history</small></span></div><div><span className="setting-icon">▧</span><span><strong>Label photos</strong><small>Previewed temporarily for analysis; never retained by the app</small></span></div></div>{storageNote && <p className="form-message">{storageNote}</p>}<div className="clear-history"><div><strong>Clear local history</strong><small>Remove all saved checks from this browser.</small></div><button className="danger-outline" onClick={onClear}>Clear history</button></div><p className="profile-source">AI guidance is educational. Confirm every pesticide use against the current product label.</p></section>
 }
 
 function SettingsScreen({ dataSource, onChange }: { dataSource: DataSource; onChange: (source: DataSource) => void }) {
