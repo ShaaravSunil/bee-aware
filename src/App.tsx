@@ -1,6 +1,7 @@
 import { ChangeEvent, DragEvent, FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { CheckRecord, EPA_LABEL_SEARCH, PesticideRecord, pesticides, Risk, riskLabels, STORAGE_KEY } from './data'
 import { defaultPrompts, PromptSet, PROMPT_STORAGE_KEY, readPrompts } from './prompts'
+import { catalogEmergencyPesticide, EmergencyPesticide, emergencyIngredientGuides, readEmergencyPesticide, rememberEmergencyPesticide } from './emergency'
 
 type Screen = 'check' | 'history' | 'safety' | 'learn' | 'profile' | 'settings' | 'chat' | 'prompts' | 'location'
 type DataSource = 'local' | 'fda'
@@ -19,9 +20,7 @@ type WindowWithSpeech = Window & { SpeechRecognition?: new () => SpeechRecogniti
 
 const tabs: Array<{ id: Screen; label: string; icon: string }> = [
   { id: 'check', label: 'Check', icon: '⌕' },
-  { id: 'history', label: 'My Pesticides', icon: '▤' },
   { id: 'safety', label: 'Safety', icon: '✚' },
-  { id: 'learn', label: 'Learn', icon: '✿' },
   { id: 'profile', label: 'Profile', icon: '◉' },
   { id: 'chat', label: 'Ask AI', icon: '✦' },
   { id: 'location', label: 'Location', icon: '⌖' },
@@ -48,7 +47,7 @@ function readSavedLocation(): SavedLocation | null {
 
 function screenFromHash(): Screen {
   const hash = window.location.hash.replace('#', '')
-  return hash === 'settings' || hash === 'prompts' || hash === 'location' || tabs.some((tab) => tab.id === hash) ? (hash as Screen) : 'learn'
+  return hash === 'settings' || tabs.some((tab) => tab.id === hash) ? (hash as Screen) : 'check'
 }
 
 function todayLocal() {
@@ -74,6 +73,7 @@ function Arrow() { return <span aria-hidden="true">→</span> }
 function App() {
   const [screen, setScreen] = useState<Screen>(screenFromHash)
   const [history, setHistory] = useState<CheckRecord[]>(readHistory)
+  const [emergencyPesticide, setEmergencyPesticide] = useState<EmergencyPesticide | null>(() => readEmergencyPesticide(readHistory()))
   const [prompts, setPrompts] = useState<PromptSet>(readPrompts)
   const [savedLocation, setSavedLocation] = useState<SavedLocation | null>(readSavedLocation)
   const [dataSource, setDataSource] = useState<DataSource>(readDataSource)
@@ -157,6 +157,11 @@ function App() {
     } catch { return false }
   }
 
+  function rememberPesticide(next: EmergencyPesticide | null) {
+    setEmergencyPesticide(next)
+    rememberEmergencyPesticide(next)
+  }
+
   function choosePesticide(pesticide: PesticideRecord) {
     setSelected(pesticide)
     setQuery(pesticide.name)
@@ -167,6 +172,7 @@ function App() {
     setSelected(match)
     setQuery(match.name)
     setResult(match)
+    rememberPesticide(catalogEmergencyPesticide(match))
     const record: CheckRecord = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, pesticideId: match.id, name: match.name, risk: match.risk, createdAt: new Date(`${date || todayLocal()}T12:00:00`).toISOString(), location: location.trim() || undefined, weather: weather === 'Not recorded' ? undefined : weather }
     setHistory((previous) => [record, ...previous].slice(0, 100))
   }
@@ -272,6 +278,7 @@ function App() {
   function clearHistory() {
     if (!window.confirm('Clear all locally saved pesticide checks from this device?')) return
     setHistory([])
+    rememberPesticide(null)
   }
 
   function openResult(pesticideId: string) {
@@ -280,19 +287,20 @@ function App() {
     setSelected(found)
     setResult(found)
     setQuery(found.name)
+    rememberPesticide(catalogEmergencyPesticide(found))
     navigate('check')
   }
 
   return <div className="app-shell">
     <header className="app-header">
-      <button className="brand" onClick={() => navigate('learn')} aria-label="Bee Chemistry, go to Learn"><BeeMark /><span>Bee Chemistry</span></button>
+      <button className="brand" onClick={() => navigate('check')} aria-label="Bee Chemistry, go to Check"><BeeMark /><span>Bee Chemistry</span></button>
       <span className="header-tag"><span className="live-dot" /> FIELD GUIDE · UNITED STATES</span>
       <button ref={emergencyTrigger} className="emergency-button" onClick={() => setEmergencyOpen(true)}><span aria-hidden="true">!</span> Emergency</button>
     </header>
 
     <main className="main-content" id="main-content">
       {screen === 'learn' && <LearnScreen onCheck={() => navigate('check')} onSafety={() => navigate('safety')} />}
-      {screen === 'check' && <CheckScreen prompts={prompts} savedLocation={savedLocation} />}
+      {screen === 'check' && <CheckScreen prompts={prompts} savedLocation={savedLocation} onIdentified={rememberPesticide} />}
       {screen === 'history' && <HistoryScreen history={history} onOpen={openResult} storageNote={storageNote} />}
       {screen === 'safety' && <SafetyScreen />}
       {screen === 'profile' && <ProfileScreen historyCount={history.length} storageNote={storageNote} onClear={clearHistory} dataSource={dataSource} onSettings={() => navigate('settings')} onPrompts={() => navigate('prompts')} onLocation={() => navigate('location')} />}
@@ -304,8 +312,35 @@ function App() {
 
     <nav className="bottom-nav" aria-label="Main navigation">{tabs.map((tab) => <a href={`#${tab.id}`} key={tab.id} className={screen === tab.id ? 'active' : ''} aria-current={screen === tab.id ? 'page' : undefined} onClick={(event) => { if (screen === tab.id) { event.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }) } }}><span className="tab-icon" aria-hidden="true">{tab.icon}</span><span>{tab.label}</span></a>)}</nav>
 
-    {emergencyOpen && <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setEmergencyOpen(false) }}><section ref={emergencyDialog} className="emergency-dialog" role="dialog" aria-modal="true" aria-labelledby="emergency-title"><button className="dialog-close" aria-label="Close emergency information" onClick={() => setEmergencyOpen(false)}>×</button><p className="eyebrow">Immediate help</p><h2 id="emergency-title">Pesticide exposure?</h2><p className="emergency-critical">If someone is unconscious, having trouble breathing, or having convulsions, call 911 now.</p><ol><li>Follow the first-aid directions on the product label.</li><li>For exposure guidance in the U.S., call Poison Control at <a href="tel:18002221222">1-800-222-1222</a>.</li><li>Have the product container or label available if you can do so safely.</li></ol><p className="emergency-foot">Do not enter a contaminated area unless it is safe for you to do so.</p><div className="dialog-links"><a href="https://www.epa.gov/pesticide-incidents/first-aid-case-pesticide-exposure" target="_blank" rel="noreferrer">EPA first aid guidance <span>↗</span></a><a href="https://www.poison.org/contact-us" target="_blank" rel="noreferrer">Poison Control <span>↗</span></a></div></section></div>}
+    {emergencyOpen && <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setEmergencyOpen(false) }}>
+      <section ref={emergencyDialog} className="emergency-dialog" role="dialog" aria-modal="true" aria-labelledby="emergency-title">
+        <button className="dialog-close" aria-label="Close emergency information" onClick={() => setEmergencyOpen(false)}>×</button>
+        <p className="eyebrow">Immediate help · United States</p>
+        <h2 id="emergency-title">Pesticide exposure?</h2>
+        <p className="emergency-critical">Call 911 immediately for unconsciousness, trouble breathing, or seizures.</p>
+        <div className="emergency-call-links"><a href="tel:911">Call 911</a><a href="tel:18002221222">Poison Control <span>1-800-222-1222</span></a></div>
+        <ol><li>Follow the first-aid directions on the exact product label.</li><li>For a suspected exposure, contact Poison Control promptly, even if symptoms have not appeared.</li><li>Have the product container or label available if you can do so safely.</li></ol>
+        {emergencyPesticide ? <EmergencyPesticideGuidance pesticide={emergencyPesticide} onForget={() => rememberPesticide(null)} /> : <p className="emergency-no-pesticide">No pesticide is selected. After a label check, this panel will show the saved product details and any matching ingredient precautions.</p>}
+        <p className="emergency-foot">Do not enter a contaminated area unless it is safe for you to do so.</p>
+        <div className="dialog-links"><a href="https://www.epa.gov/rodenticides/case-pesticide-emergency" target="_blank" rel="noreferrer">EPA emergency guidance <span>↗</span></a><a href="https://www.poison.org/how-to-get-help-from-poison-control" target="_blank" rel="noreferrer">Poison Control guidance <span>↗</span></a></div>
+      </section>
+    </div>}
   </div>
+}
+
+function EmergencyPesticideGuidance({ pesticide, onForget }: { pesticide: EmergencyPesticide; onForget: () => void }) {
+  const guides = emergencyIngredientGuides(pesticide)
+  return <section className="emergency-product" aria-labelledby="emergency-product-title">
+    <p className="eyebrow">Most recently checked pesticide</p>
+    <h3 id="emergency-product-title">{pesticide.productName}</h3>
+    <p className="emergency-product-reminder">Confirm these saved details against the container involved in the exposure. {pesticide.source === 'photo' ? 'Photo identification can contain errors.' : 'This is an ingredient guide; the exact product may differ.'}</p>
+    <dl><div><dt>Active ingredients</dt><dd>{pesticide.activeIngredients.join(', ')}</dd></div>{pesticide.concentration && <div><dt>Concentration</dt><dd>{pesticide.concentration}</dd></div>}<div><dt>EPA registration</dt><dd>{pesticide.epaRegistrationNumber || 'Not recorded — check the container'}</dd></div><div><dt>Last checked</dt><dd>{new Date(pesticide.checkedAt).toLocaleString()}</dd></div></dl>
+    <p className="emergency-share-details">Give Poison Control the exact product name, concentration, and EPA registration number. Also describe how and when the exposure occurred.</p>
+    {guides.length > 0 ? guides.map((guide) => <article className="emergency-ingredient" key={guide.id}><h4>{guide.name} precautions</h4><p>{guide.humanSafety}</p><a href={guide.sourceUrl} target="_blank" rel="noreferrer">Ingredient reference ↗</a></article>) : <p className="emergency-no-guide">No curated ingredient precautions are available for this pesticide. Use its current label’s First Aid section and contact Poison Control for product-specific instructions.</p>}
+    <a className="emergency-label-link" href={EPA_LABEL_SEARCH} target="_blank" rel="noreferrer">Find this product’s label at EPA ↗</a>
+    <p className="emergency-label-note">Search using {pesticide.epaRegistrationNumber ? `EPA registration ${pesticide.epaRegistrationNumber}` : 'the exact product name or EPA registration number on the container'}. Ingredient precautions do not replace the product’s first-aid directions.</p>
+    <button className="inline-link" type="button" onClick={onForget}>Different pesticide? Use general guidance</button>
+  </section>
 }
 
 function LearnScreen({ onCheck, onSafety }: { onCheck: () => void; onSafety: () => void }) {
@@ -346,7 +381,7 @@ async function prepareLabelImage(file: File): Promise<string> {
   })
 }
 
-function CheckScreen({ prompts, savedLocation }: { prompts: PromptSet; savedLocation: SavedLocation | null }) {
+function CheckScreen({ prompts, savedLocation, onIdentified }: { prompts: PromptSet; savedLocation: SavedLocation | null; onIdentified: (context: EmergencyPesticide) => void }) {
   const [preview, setPreview] = useState('')
   const [analysis, setAnalysis] = useState<PesticideAnalysis | null>(null)
   const [busy, setBusy] = useState(false)
@@ -374,6 +409,9 @@ function CheckScreen({ prompts, savedLocation }: { prompts: PromptSet; savedLoca
       catch { throw new Error(`The analysis endpoint returned an unexpected response (${response.status}). Check that the Cloudflare Worker chat/analyze routes are deployed.`) }
       if (!response.ok) throw new Error(payload.error || 'The label analysis could not be completed.')
       setAnalysis(payload)
+      if (payload.identification.identified && payload.identification.active_ingredients.length > 0) {
+        onIdentified({ productName: payload.identification.product_name || payload.identification.active_ingredients.join(', '), activeIngredients: payload.identification.active_ingredients, concentration: payload.identification.concentration || '', epaRegistrationNumber: payload.identification.epa_registration_number || '', checkedAt: new Date().toISOString(), source: 'photo' })
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The label could not be analyzed. Try another image.')
     } finally {
