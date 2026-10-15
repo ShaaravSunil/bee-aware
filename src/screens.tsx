@@ -153,6 +153,11 @@ export function ProfileScreen({ historyCount, storageNote, onClear, dataSource, 
     <Card className="model-setting-card"><label className="model-preference"><span><strong>Use random forest model</strong><small>Include ingredient model predictions in photo checks.</small></span><span className="model-toggle"><input type="checkbox" role="switch" checked={useToxicityModel} onChange={(event) => onModelChange(event.target.checked)} /><span aria-hidden="true">{useToxicityModel ? 'On' : 'Off'}</span></span></label><Disclosure title="About the model"><p>Optional and off by default. Ten ingredients have calculated molecular features. Unknown training codes are tested as separate scenarios; unsupported ingredients continue with the usual AI check.</p></Disclosure></Card>
     <div className="profile-data-grid"><Card><span className="icon-tile"><Icon name="lock" /></span><h2>On this device</h2><p>Your preferences stay here.{historyCount > 0 && <> {historyCount} saved pesticide {historyCount === 1 ? 'check' : 'checks'}.</>}</p></Card><Card><span className="icon-tile"><Icon name="image" /></span><h2>Photos stay temporary</h2><p>Sent for analysis, never saved by the app.</p></Card></div>
     <Card className="clear-history"><div><h2>Clear pesticide history</h2><p>Remove saved checks and the latest pesticide.</p></div><Button variant="danger" onClick={onClear}><Icon name="trash" />Clear history</Button></Card>{storageNote && <p className="form-message is-error" role="status">{storageNote}</p>}
+    <Card className="about-app" aria-labelledby="about-app-title">
+      <div className="card-heading"><BeeMark /><h2 id="about-app-title">About the app</h2></div>
+      <p>BeeAware helps farmers and home gardeners understand the pesticides they use and their potential effects on bees, other beneficial insects, people, and animals. Take or upload a photo of a pesticide label to learn about the product, its risks, and practical safety precautions.</p>
+      <p>Use AI chat for follow-up questions, explore safety resources, check local weather, and quickly find emergency information. Our goal is to make pesticide information easier to understand so you can make more informed choices for your garden, farm, and environment.</p>
+    </Card>
   </section>
 }
 
