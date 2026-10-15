@@ -1,4 +1,4 @@
-# Bee Chemistry · Field Guide
+# BeeAware · Field Guide
 
 A React, Vite, and TypeScript field guide for honey bee and pesticide awareness. The frontend is static; a small Cloudflare Worker handles the optional OpenAI calls and weather lookup. There is no database or account system.
 

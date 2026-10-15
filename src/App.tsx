@@ -126,7 +126,7 @@ function App() {
     <div className="app-interface" inert={emergencyOpen} aria-hidden={emergencyOpen || undefined}>
       <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById('main-content')?.focus() }}>Skip to content</a>
       <header className="app-header">
-        <button className="brand" onClick={() => navigate('check')} aria-label="Bee Chemistry, go to Check"><BeeMark /><span>Bee Chemistry</span></button>
+        <button className="brand" onClick={() => navigate('check')} aria-label="BeeAware, go to Check"><BeeMark /><span>BeeAware</span></button>
         <span className="header-tag"><Icon name="leaf" />For farms & gardens</span>
         <button ref={emergencyTrigger} className="emergency-button" onClick={() => setEmergencyOpen(true)}><Icon name="phone" />Emergency</button>
       </header>

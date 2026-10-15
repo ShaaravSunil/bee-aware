@@ -132,11 +132,11 @@ export function ChatScreen({ prompts, onPrompts }: { prompts: PromptSet; onPromp
 
   return <section className="standard-screen chat-screen">
     <PageHeader title="Chat" description="A helping hand for bees, labels, and your garden." />
-    <Card className="chat-panel" aria-label="Chat with Bee Chemistry">
+    <Card className="chat-panel" aria-label="Chat with BeeAware">
       <div className="chat-toolbar"><label htmlFor="chat-model"><span className="sr-only">Model</span><select id="chat-model" value={model} onChange={(event) => setModel(event.target.value)} disabled={busy}>{CHAT_MODELS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label><div className="chat-toolbar-actions"><Button variant="quiet" className="toolbar-action" aria-label="Edit chat prompt" onClick={onPrompts}><Icon name="sliders" /><span>Prompts</span></Button><Button variant="quiet" className="toolbar-action" aria-label="New chat" onClick={() => { setMessages([]); setError('') }} disabled={!messages.length || busy}><Icon name="plus" /><span>New chat</span></Button></div></div>
       <div className="chat-transcript" role="log" aria-live="polite" aria-relevant="additions text">
         {!messages.length && <div className="chat-welcome"><BeeMark /><h2>What’s on your mind?</h2><p>Let’s take care of your garden together.</p><div className="chat-suggestions"><button onClick={() => setDraft('How can I protect bees in my garden?')}><Icon name="leaf" />Protect bees</button><button onClick={() => setDraft('What should I look for on a pesticide label?')}><Icon name="file" />Read a label</button></div></div>}
-        {messages.map((message) => <article className={`chat-message ${message.role}`} key={message.id}><span className="chat-role">{message.role === 'user' ? 'You' : 'Bee Chemistry'}</span><ChatMarkdown>{message.content}</ChatMarkdown></article>)}
+        {messages.map((message) => <article className={`chat-message ${message.role}`} key={message.id}><span className="chat-role">{message.role === 'user' ? 'You' : 'BeeAware'}</span><ChatMarkdown>{message.content}</ChatMarkdown></article>)}
         {busy && <div className="chat-thinking" role="status"><span className="spinner" />Thinking about your question…</div>}
         {error && <p className="chat-error" role="alert"><Icon name="info" />{error}</p>}<div ref={conversationEnd} />
       </div>
@@ -148,7 +148,7 @@ export function ChatScreen({ prompts, onPrompts }: { prompts: PromptSet; onPromp
 
 export function ProfileScreen({ historyCount, storageNote, onClear, dataSource, onSettings, onPrompts, onLocation }: { historyCount: number; storageNote: string; onClear: () => void; dataSource: DataSource; onSettings: () => void; onPrompts: () => void; onLocation: () => void }) {
   return <section className="standard-screen profile-screen">
-    <PageHeader title="Your preferences" description="Set up Bee Chemistry for this device." />
+    <PageHeader title="Your preferences" description="Set up BeeAware for this device." />
     <Card className="preferences-card"><PreferenceRow icon="pin" title="Location & weather" description="Choose the location for weather checks" onClick={onLocation} /><PreferenceRow icon="sliders" title="AI prompts" description="Personalize chat and label checks" onClick={onPrompts} /><PreferenceRow icon="book" title="Reference data" description={dataSource === 'local' ? 'Local bee-risk catalog' : 'FDA food-enforcement records'} onClick={onSettings} /></Card>
     <div className="profile-data-grid"><Card><span className="icon-tile"><Icon name="lock" /></span><h2>On this device</h2><p>Your preferences stay here.{historyCount > 0 && <> {historyCount} saved pesticide {historyCount === 1 ? 'check' : 'checks'}.</>}</p></Card><Card><span className="icon-tile"><Icon name="image" /></span><h2>Photos stay temporary</h2><p>Sent for analysis, never saved by the app.</p></Card></div>
     <Card className="clear-history"><div><h2>Clear pesticide history</h2><p>Remove saved checks and the latest pesticide.</p></div><Button variant="danger" onClick={onClear}><Icon name="trash" />Clear history</Button></Card>{storageNote && <p className="form-message is-error" role="status">{storageNote}</p>}
