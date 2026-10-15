@@ -23,6 +23,40 @@ Vite serves the static interface only. The `/api/analyze` and `/api/chat` endpoi
 - Chat sends the current conversation to OpenAI and renders CommonMark and GitHub-flavored Markdown, including tables, task lists, links, and code blocks. Raw HTML is not executed. Chat messages remain in page memory and are not stored by the app.
 - Settings and previously saved checks remain in browser local storage. Profile provides local-data controls; the reference-source preference does not change the AI photo-check workflow.
 
+## Optional random forest
+
+**Profile → Use random forest model** is off by default and saved on this device. Photo identification runs first. When enabled, exact matches for ten supported active ingredients use calculated molecular features to run the supplied forest in the Worker. The real predictions are then included in both the bee-safety and weather AI requests. Unsupported ingredients continue without invented inputs. No model or photo data is added to browser storage.
+
+The original ONNX file is in `models/bee-toxicity/model.onnx`. Its 90 trees are compiled into a small TypeScript evaluator; Cloudflare does not need Python, WASM, or a native ONNX runtime. The 212 input columns follow the supplied CSV exactly, without its `label` target or additional scaling. Class **1 means toxic**. The meaning of `ppdb_level` is unknown, so all three observed codes (0, 1, 2) are evaluated separately for Contact, Oral, and Other exposure: nine sensitivity scenarios per ingredient. Disagreement is shown explicitly. A class-0 result is not a guarantee of safety, and the forest does not classify whole mixtures, human safety, or application weather.
+
+Coverage: imidacloprid, clothianidin, thiamethoxam, permethrin, bifenthrin, carbaryl, sulfoxaflor, chlorothalonil, captan, and glyphosate. Structures and PubChem IDs are recorded in `models/bee-toxicity/compounds.json`; 204 molecular descriptors are calculated with pinned RDKit. Brand names, salts, Bt, and variable soap mixtures are not silently converted to a supported molecule. The original training RDKit version and meaning of PPDB codes still need verification before scientific validation; runtime parity alone does not establish predictive accuracy.
+
+To regenerate the model assets in a Python virtual environment:
+
+```bash
+pip install -r scripts/requirements-model.txt
+python scripts/build_bee_model.py --features-csv /path/to/test_noSMILES_featurized.csv
+npm test
+```
+
+The compiler checks predictions against native ONNX Runtime on all 207 supplied rows plus 40 threshold-edge vectors. Committed fixtures let `npm test` independently verify the TypeScript evaluator without Python (Node.js 24 is recommended for these native TypeScript tests). The uploaded CSV's row labels are never used as feature inputs or ingredient identities.
+
+## EPA-backed Chat
+
+Chat retrieves matching product records from a bundled [EPA PPIS snapshot](https://www.epa.gov/ingredients-used-pesticide-products/ppis-download-product-information-data) before calling OpenAI. The snapshot contains **19,782 active Section 3 products**, dated **2026-10-12**, with registration numbers, product/alternate names, registrant, signal word, restricted-use flag, and available formulation ingredients. Registration-number matches are exact; name/ingredient searches return up to four examples and tell the AI when more matches exist. A three-part distributor registration is not silently treated as its parent.
+
+Each matched answer includes EPA source links. This is not a live EPA API, full label text, bee-toxicity dataset, or a legal-use determination. It excludes cancelled products, Section 24(c), and distributor registrations; a missing match says nothing about registration status. Missing formulation data is unknown, not ingredient-free. Signal words are never interpreted as bee-risk ratings. PPIS is unrelated to the model's unknown PPDB code. If the snapshot cannot be loaded, Chat remains usable and reports that EPA records were not checked.
+
+`scripts/refresh_epa_ppis.py` downloads EPA's XML and joins its active products to `formula.txt` and `chemname.txt` using EPA's published 2021 data dictionary. The current XML has empty formulation lists. File hashes and source dates are retained in `public/data/epa-ppis.json`; impossible source percentages are represented as null. Refresh manually, review the generated changes, test, and redeploy:
+
+```bash
+python3 scripts/refresh_epa_ppis.py
+npm test
+npm run build
+```
+
+No EPA data is fetched from a third party during a chat request. The Worker loads the static JSON through its assets binding and caches its search index. Pages Functions use a same-origin asset fetch. The first lookup builds the index; include this cold-start CPU cost when choosing Cloudflare limits for a public deployment.
+
 The interface uses DM Sans, warm white surfaces, honey accents, and deep green controls. Result cards separate bee risk, people safety, and weather; label details and sources expand on demand. The uploaded-photo preview is compact and can be selected to choose a new photo. Keyboard focus, reduced motion, and large tap targets are supported.
 
 Always verify the exact product, crop, and use on its current label. AI output and this guide are educational only—not product clearance, medical advice, or agronomic advice.

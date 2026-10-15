@@ -5,6 +5,7 @@ import { EmergencyPesticide, emergencyIngredientGuides, readEmergencyPesticide, 
 import { PromptSet, PROMPT_STORAGE_KEY, readPrompts } from './prompts'
 import { ChatScreen, DataSource, EmergencyContacts, LocationScreen, ProfileScreen, PromptsScreen, SafetyScreen, SettingsScreen } from './screens'
 import { BeeMark, Button, Card, Disclosure, Icon, IconName } from './ui'
+import { MODEL_SETTING_KEY, readModelSetting } from './modelSettings'
 
 type Screen = 'check' | 'chat' | 'safety' | 'location' | 'prompts' | 'profile' | 'settings'
 const tabs: Array<{ id: Screen; label: string; icon: IconName }> = [
@@ -71,6 +72,7 @@ function App() {
   const [prompts, setPrompts] = useState<PromptSet>(readPrompts)
   const [savedLocation, setSavedLocation] = useState<SavedLocation | null>(readSavedLocation)
   const [dataSource, setDataSource] = useState<DataSource>(readDataSource)
+  const [useToxicityModel, setUseToxicityModel] = useState(readModelSetting)
   const [storageNote, setStorageNote] = useState('')
   const [emergencyOpen, setEmergencyOpen] = useState(false)
   const emergencyTrigger = useRef<HTMLButtonElement>(null)
@@ -111,6 +113,11 @@ function App() {
   }, [dataSource])
 
   function navigate(next: Screen) { window.location.hash = next; setScreen(next); scrollToTop() }
+  function changeModelSetting(enabled: boolean) {
+    setUseToxicityModel(enabled)
+    try { window.localStorage.setItem(MODEL_SETTING_KEY, String(enabled)); setStorageNote('') }
+    catch { setStorageNote('The model preference changed for this visit, but couldn’t be saved.') }
+  }
   function rememberPesticide(next: EmergencyPesticide | null) { setEmergencyPesticide(next); rememberEmergencyPesticide(next) }
   function savePrompts(next: PromptSet) {
     try { window.localStorage.setItem(PROMPT_STORAGE_KEY, JSON.stringify(next)); setPrompts(next); return true }
@@ -132,9 +139,9 @@ function App() {
       </header>
       <nav className="app-nav" aria-label="Main navigation"><span className="nav-heading">Your field guide</span><div className="nav-links">{tabs.map((tab) => <a href={'#' + tab.id} key={tab.id} className={screen === tab.id || screen === 'settings' && tab.id === 'profile' ? 'active' : ''} aria-current={screen === tab.id ? 'page' : undefined} onClick={(event) => { if (screen === tab.id) { event.preventDefault(); scrollToTop() } }}><Icon name={tab.icon} /><span>{tab.label}</span></a>)}</div><div className="nav-footer"><BeeMark /><span>Small steps.<br />Healthier gardens.</span></div></nav>
       <main className="main-content" id="main-content" tabIndex={-1}>
-        {screen === 'check' && <CheckScreen prompts={prompts} savedLocation={savedLocation} onIdentified={rememberPesticide} />}
+        {screen === 'check' && <CheckScreen prompts={prompts} savedLocation={savedLocation} useToxicityModel={useToxicityModel} onIdentified={rememberPesticide} />}
         {screen === 'safety' && <SafetyScreen />}
-        {screen === 'profile' && <ProfileScreen historyCount={history.length} storageNote={storageNote} onClear={clearHistory} dataSource={dataSource} onSettings={() => navigate('settings')} onPrompts={() => navigate('prompts')} onLocation={() => navigate('location')} />}
+        {screen === 'profile' && <ProfileScreen historyCount={history.length} storageNote={storageNote} onClear={clearHistory} dataSource={dataSource} useToxicityModel={useToxicityModel} onModelChange={changeModelSetting} onSettings={() => navigate('settings')} onPrompts={() => navigate('prompts')} onLocation={() => navigate('location')} />}
         {screen === 'settings' && <SettingsScreen dataSource={dataSource} onChange={setDataSource} />}
         {screen === 'chat' && <ChatScreen prompts={prompts} onPrompts={() => navigate('prompts')} />}
         {screen === 'prompts' && <PromptsScreen prompts={prompts} onSave={savePrompts} />}

@@ -1,0 +1,12 @@
+[
+  {"name":"imidacloprid","pubchemId":86287518,"smiles":"C1CN(/C(=N/[N+](=O)[O-])/N1)CC2=CN=C(C=C2)Cl","role":"insecticide"},
+  {"name":"clothianidin","pubchemId":86287519,"smiles":"CN/C(=N\\[N+](=O)[O-])/NCC1=CN=C(S1)Cl","role":"insecticide"},
+  {"name":"thiamethoxam","pubchemId":5821911,"smiles":"CN\\1COCN(/C1=N/[N+](=O)[O-])CC2=CN=C(S2)Cl","role":"insecticide"},
+  {"name":"permethrin","pubchemId":40326,"smiles":"CC1(C(C1C(=O)OCC2=CC(=CC=C2)OC3=CC=CC=C3)C=C(Cl)Cl)C","role":"insecticide"},
+  {"name":"bifenthrin","pubchemId":6442842,"smiles":"CC1=C(C=CC=C1C2=CC=CC=C2)COC(=O)[C@@H]3[C@@H](C3(C)C)/C=C(/C(F)(F)F)\\Cl","role":"insecticide"},
+  {"name":"carbaryl","pubchemId":6129,"smiles":"CNC(=O)OC1=CC=CC2=CC=CC=C21","role":"insecticide"},
+  {"name":"sulfoxaflor","pubchemId":16723172,"smiles":"CC(C1=CN=C(C=C1)C(F)(F)F)S(=NC#N)(=O)C","role":"insecticide"},
+  {"name":"chlorothalonil","pubchemId":15910,"smiles":"C(#N)C1=C(C(=C(C(=C1Cl)Cl)Cl)C#N)Cl","role":"fungicide"},
+  {"name":"captan","pubchemId":8606,"smiles":"C1C=CCC2C1C(=O)N(C2=O)SC(Cl)(Cl)Cl","role":"fungicide"},
+  {"name":"glyphosate","pubchemId":3496,"smiles":"C(C(=O)O)NCP(=O)(O)O","role":"herbicide"}
+]

@@ -422,6 +422,24 @@ p { overflow-wrap: anywhere; }
   .chat-suggestions { flex-direction: column; align-items: center; }
   .image-dropzone .button { padding-left: 14px; padding-right: 14px; font-size: 14px; }
 }
+.model-setting-card { margin-top: 24px; }
+.model-preference { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 64px; cursor: pointer; }
+.model-preference strong, .model-preference small { display: block; }
+.model-preference small { font-size: 14px; color: var(--muted); margin-top: 5px; }
+.model-toggle { display: flex; align-items: center; flex: 0 0 auto; gap: 9px; font-size: 14px; min-height: 48px; }
+.model-toggle input { appearance: none; width: 48px; height: 28px; border-radius: 20px; background: #d7dfd9; border: 1px solid #9caaa1; cursor: pointer; position: relative; margin: 0; }
+.model-toggle input::after { content: ''; position: absolute; width: 20px; height: 20px; top: 3px; left: 3px; border-radius: 50%; background: white; box-shadow: 0 1px 3px #0002; }
+.model-toggle input:checked { background: #173F35; border-color: #173F35; }
+.model-toggle input:checked::after { left: 23px; }
+.model-ingredient { border-top: 1px solid #e0e6df; padding-top: 18px; margin-top: 18px; }
+.model-ingredient h3 { margin: 0 0 12px; }
+.model-table { max-width: 100%; overflow-x: auto; margin: 12px 0; }
+.model-table table { width: 100%; border-collapse: collapse; font-size: 14px; text-align: left; }
+.model-table caption { text-align: left; margin-bottom: 12px; }
+.model-table th, .model-table td { padding: 9px; border-bottom: 1px solid #e0e6df; white-space: nowrap; }
+.chat-epa-sources { margin-top: 14px; border-top: 1px solid #dbe3d9; padding-top: 10px; font-size: 13px; }
+.chat-epa-sources a { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; min-height: 40px; }
+.chat-epa-sources .icon { width: 15px; height: 15px; }
 @media (prefers-reduced-motion: reduce) {
   html, .chat-transcript { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }

@@ -89,7 +89,7 @@ export function LocationScreen({ savedLocation, onSave, onClear }: { savedLocati
   </section>
 }
 
-type ChatMessage = { id: string; role: 'user' | 'assistant'; content: string }
+type ChatMessage = { id: string; role: 'user' | 'assistant'; content: string; sources?: Array<{ label: string; url: string }>; epaStatus?: string }
 const CHAT_MODELS = [
   { id: 'gpt-6-luna', label: 'GPT-6 Luna' },
   { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol' },
@@ -121,11 +121,11 @@ export function ChatScreen({ prompts, onPrompts }: { prompts: PromptSet; onPromp
     requestRef.current = controller
     try {
       const response = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal, body: JSON.stringify({ model, assistantPrompt: prompts.assistant, messages: next.map(({ role, content }) => ({ role, content })) }) })
-      let payload: { reply?: string; error?: string }
+      let payload: { reply?: string; error?: string; sources?: Array<{ label: string; url: string }>; epa_status?: string }
       try { payload = await response.json() as typeof payload } catch { throw new Error('Chat is unavailable right now. Please try again in a moment.') }
       if (!response.ok) throw new Error(payload.error || 'Please try sending your question again.')
       if (!payload.reply) throw new Error('We didn’t get an answer. Please try again.')
-      setMessages((current) => [...current, { id: crypto.randomUUID(), role: 'assistant', content: payload.reply! }])
+      setMessages((current) => [...current, { id: crypto.randomUUID(), role: 'assistant', content: payload.reply!, sources: payload.sources, epaStatus: payload.epa_status }])
     } catch (cause) { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Check your connection and try again.') }
     finally { setBusy(false) }
   }
@@ -136,20 +136,21 @@ export function ChatScreen({ prompts, onPrompts }: { prompts: PromptSet; onPromp
       <div className="chat-toolbar"><label htmlFor="chat-model"><span className="sr-only">Model</span><select id="chat-model" value={model} onChange={(event) => setModel(event.target.value)} disabled={busy}>{CHAT_MODELS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label><div className="chat-toolbar-actions"><Button variant="quiet" className="toolbar-action" aria-label="Edit chat prompt" onClick={onPrompts}><Icon name="sliders" /><span>Prompts</span></Button><Button variant="quiet" className="toolbar-action" aria-label="New chat" onClick={() => { setMessages([]); setError('') }} disabled={!messages.length || busy}><Icon name="plus" /><span>New chat</span></Button></div></div>
       <div className="chat-transcript" role="log" aria-live="polite" aria-relevant="additions text">
         {!messages.length && <div className="chat-welcome"><BeeMark /><h2>What’s on your mind?</h2><p>Let’s take care of your garden together.</p><div className="chat-suggestions"><button onClick={() => setDraft('How can I protect bees in my garden?')}><Icon name="leaf" />Protect bees</button><button onClick={() => setDraft('What should I look for on a pesticide label?')}><Icon name="file" />Read a label</button></div></div>}
-        {messages.map((message) => <article className={`chat-message ${message.role}`} key={message.id}><span className="chat-role">{message.role === 'user' ? 'You' : 'BeeAware'}</span><ChatMarkdown>{message.content}</ChatMarkdown></article>)}
+        {messages.map((message) => <article className={`chat-message ${message.role}`} key={message.id}><span className="chat-role">{message.role === 'user' ? 'You' : 'BeeAware'}</span><ChatMarkdown>{message.content}</ChatMarkdown>{message.sources?.length ? <div className="chat-epa-sources">{message.sources.map(source => <a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.label}<Icon name="external" /></a>)}</div> : message.epaStatus === 'unavailable' ? <p className="chat-epa-sources">EPA records couldn’t be checked for this answer.</p> : null}</article>)}
         {busy && <div className="chat-thinking" role="status"><span className="spinner" />Thinking about your question…</div>}
         {error && <p className="chat-error" role="alert"><Icon name="info" />{error}</p>}<div ref={conversationEnd} />
       </div>
       <form className="chat-composer" onSubmit={sendMessage}><label className="sr-only" htmlFor="chat-input">Your message</label><textarea id="chat-input" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={4000} rows={2} placeholder="Ask a question…" disabled={busy} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} /><Button type="submit" aria-label={busy ? 'Sending message' : 'Send message'} disabled={busy || !draft.trim()}><Icon name="send" /><span>Send</span></Button></form>
     </Card>
-    <div className="chat-footer"><span>Check the product label before use.</span><Disclosure title="About this chat"><p>Messages are sent to OpenAI for a response. This app keeps the conversation only while this page is open. Enter sends your message; Shift + Enter adds a new line.</p></Disclosure></div>
+    <div className="chat-footer"><span>Check the product label before use.</span><Disclosure title="About this chat"><p>Matching EPA PPIS product records support answers about names, registrations, and ingredients. This is a dated snapshot of active Section 3 products, not live label text or bee-toxicity data.</p><p>Messages and matching records are sent to OpenAI. This app keeps the conversation only while this page is open. Enter sends your message; Shift + Enter adds a new line.</p></Disclosure></div>
   </section>
 }
 
-export function ProfileScreen({ historyCount, storageNote, onClear, dataSource, onSettings, onPrompts, onLocation }: { historyCount: number; storageNote: string; onClear: () => void; dataSource: DataSource; onSettings: () => void; onPrompts: () => void; onLocation: () => void }) {
+export function ProfileScreen({ historyCount, storageNote, onClear, dataSource, useToxicityModel, onModelChange, onSettings, onPrompts, onLocation }: { historyCount: number; storageNote: string; onClear: () => void; dataSource: DataSource; useToxicityModel: boolean; onModelChange: (enabled: boolean) => void; onSettings: () => void; onPrompts: () => void; onLocation: () => void }) {
   return <section className="standard-screen profile-screen">
     <PageHeader title="Your preferences" description="Set up BeeAware for this device." />
     <Card className="preferences-card"><PreferenceRow icon="pin" title="Location & weather" description="Choose the location for weather checks" onClick={onLocation} /><PreferenceRow icon="sliders" title="AI prompts" description="Personalize chat and label checks" onClick={onPrompts} /><PreferenceRow icon="book" title="Reference data" description={dataSource === 'local' ? 'Local bee-risk catalog' : 'FDA food-enforcement records'} onClick={onSettings} /></Card>
+    <Card className="model-setting-card"><label className="model-preference"><span><strong>Use random forest model</strong><small>Include ingredient model predictions in photo checks.</small></span><span className="model-toggle"><input type="checkbox" role="switch" checked={useToxicityModel} onChange={(event) => onModelChange(event.target.checked)} /><span aria-hidden="true">{useToxicityModel ? 'On' : 'Off'}</span></span></label><Disclosure title="About the model"><p>Optional and off by default. Ten ingredients have calculated molecular features. Unknown training codes are tested as separate scenarios; unsupported ingredients continue with the usual AI check.</p></Disclosure></Card>
     <div className="profile-data-grid"><Card><span className="icon-tile"><Icon name="lock" /></span><h2>On this device</h2><p>Your preferences stay here.{historyCount > 0 && <> {historyCount} saved pesticide {historyCount === 1 ? 'check' : 'checks'}.</>}</p></Card><Card><span className="icon-tile"><Icon name="image" /></span><h2>Photos stay temporary</h2><p>Sent for analysis, never saved by the app.</p></Card></div>
     <Card className="clear-history"><div><h2>Clear pesticide history</h2><p>Remove saved checks and the latest pesticide.</p></div><Button variant="danger" onClick={onClear}><Icon name="trash" />Clear history</Button></Card>{storageNote && <p className="form-message is-error" role="status">{storageNote}</p>}
   </section>

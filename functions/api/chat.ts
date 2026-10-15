@@ -1,5 +1,9 @@
+import { epaChatContext } from '../_lib/epa-ppis.ts'
+import type { AssetBinding } from '../_lib/epa-ppis.ts'
+
 interface Env {
   OPENAI_API_KEY?: string
+  ASSETS?: AssetBinding
 }
 
 interface ChatMessage {
@@ -60,12 +64,13 @@ export async function onRequestPost(context: { request: Request; env: Env }): Pr
   }
 
   try {
+    const epa = await epaChatContext(request, env.ASSETS, messages[messages.length - 1].content)
     const upstream = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST',
       headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model,
-        instructions: `${fixedInstructions}\n\nUser-editable assistant prompt:\n${assistantPrompt}`,
+        instructions: `${fixedInstructions}\n\nUser-editable assistant prompt:\n${assistantPrompt}\n\n${epa.context}`,
         input: messages,
         max_output_tokens: 700,
         store: false,
@@ -80,7 +85,7 @@ export async function onRequestPost(context: { request: Request; env: Env }): Pr
     const result = await upstream.json() as { output?: Array<{ content?: Array<{ type?: string; text?: string }> }> }
     const reply = result.output?.flatMap((item) => item.content ?? []).filter((part) => part.type === 'output_text').map((part) => part.text ?? '').join('').trim()
     if (!reply) return json({ error: 'OpenAI returned no text for this request. Please try again.' }, 502)
-    return json({ reply })
+    return json({ reply, sources: epa.sources, epa_status: epa.status })
   } catch {
     return json({ error: 'The chat service could not reach OpenAI. Check your connection and try again.' }, 502)
   }

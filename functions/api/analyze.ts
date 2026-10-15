@@ -1,4 +1,5 @@
-import { pesticides } from '../../src/data'
+import { pesticides } from '../../src/data.ts'
+import { assessIngredients } from '../_lib/bee-model.ts'
 
 interface Env { OPENAI_API_KEY?: string }
 interface PromptSet { identification: string; toxicity: string; weather: string }
@@ -140,11 +141,11 @@ export async function onRequestPost(context: { request: Request; env: Env }): Pr
   if (!request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')) return json({ error: 'Send label images as JSON.' }, 415)
   if (!env.OPENAI_API_KEY) return json({ error: 'The chat service is not configured. Add OPENAI_API_KEY as a Cloudflare secret.' }, 503)
 
-  let body: { imageDataUrl?: unknown; prompts?: unknown; location?: unknown }
+  let body: { imageDataUrl?: unknown; prompts?: unknown; location?: unknown; useToxicityModel?: unknown }
   try {
     const raw = await request.text()
     if (raw.length > 4_000_000) return json({ error: 'That image is too large. Please choose a smaller label photo.' }, 413)
-    body = JSON.parse(raw) as { imageDataUrl?: unknown; prompts?: unknown; location?: unknown }
+    body = JSON.parse(raw) as typeof body
   } catch { return json({ error: 'The image request was not valid JSON.' }, 400) }
 
   if (typeof body.imageDataUrl !== 'string' || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(body.imageDataUrl)) return json({ error: 'Choose a JPEG, PNG, or WebP label image.' }, 400)
@@ -152,6 +153,7 @@ export async function onRequestPost(context: { request: Request; env: Env }): Pr
   const promptNames: Array<keyof PromptSet> = ['identification', 'toxicity', 'weather']
   if (promptNames.some((key) => typeof incoming[key] !== 'string' || !(incoming[key] as string).trim() || (incoming[key] as string).length > 5000)) return json({ error: 'One of the saved prompts is missing or too long. Review the Prompts page.' }, 400)
   const prompts = incoming as PromptSet
+  if (body.useToxicityModel !== undefined && typeof body.useToxicityModel !== 'boolean') return json({ error: 'The model preference must be true or false.' }, 400)
 
   let savedLocation: UserLocation | undefined
   if (body.location !== undefined) {
@@ -172,14 +174,16 @@ export async function onRequestPost(context: { request: Request; env: Env }): Pr
     }
 
     const guides = matchingGuides(identification.active_ingredients)
-    const toxicityText = await callModel(env.OPENAI_API_KEY, prompts.toxicity, `Label identification:\n${JSON.stringify(identification)}\n\nCurated ingredient guide matches (may be empty):\n${JSON.stringify(guides)}`, 'pesticide_safety_assessment', toxicitySchema, 1200)
+    const modelAssessment = body.useToxicityModel === true ? assessIngredients(identification.active_ingredients) : null
+    const modelContext = modelAssessment ? `\n\nServer-calculated random forest sensitivity results:\n${JSON.stringify(modelAssessment)}\nExplain any evaluated results briefly as additional ingredient evidence. Report disagreement between scenarios rather than choosing one. Class 0 does not mean risk-free. Do not invent features, substitute unknown codes, classify a mixture, or infer human safety or weather from this model. Keep the curated guidance and exact label distinct from predictions.` : '\n\nThe random forest model is disabled. Do not claim it was run or invent model results.'
+    const toxicityText = await callModel(env.OPENAI_API_KEY, prompts.toxicity, `Label identification:\n${JSON.stringify(identification)}\n\nCurated ingredient guide matches (may be empty):\n${JSON.stringify(guides)}${modelContext}`, 'pesticide_safety_assessment', toxicitySchema, 1600)
     const toxicity = parseModelJson<{ bee_risk: string; bee_summary: string; human_safety: string; safer_practices: string[]; alternatives: string[]; evidence_note: string; label_caveat: string }>(toxicityText)
 
     const weatherData = await currentWeather(request, savedLocation)
     const weatherInput = weatherData ? `Area source: ${weatherData.area}\nCurrent weather and next six hourly forecast (metric units):\n${JSON.stringify(weatherData.current)}\n${JSON.stringify(weatherData.nextHours)}\n\nProduct and visible label information:\n${JSON.stringify({ ...identification, curated_guides: guides })}` : `Weather data could not be retrieved because neither a saved browser location nor approximate Cloudflare network location was available. Do not ask the user for location. Return unknown and explain that weather cannot be assessed until the user checks local conditions and the exact label.`
-    const weatherText = await callModel(env.OPENAI_API_KEY, prompts.weather, weatherInput, 'weather_suitability_assessment', weatherSchema, 900)
+    const weatherText = await callModel(env.OPENAI_API_KEY, prompts.weather, weatherInput + modelContext, 'weather_suitability_assessment', weatherSchema, 1000)
     const weatherAssessment = parseModelJson<{ assessment: string; summary: string; factors: string[]; label_check: string }>(weatherText)
-    return json({ identification, toxicity, weather: weatherAssessment, weather_data: weatherData ? { area: weatherData.area, current: weatherData.current, next_hours: weatherData.nextHours } : null, sources: guides.map((guide) => ({ label: guide.source, url: guide.source_url })) })
+    return json({ identification, toxicity, model_assessment: modelAssessment, weather: weatherAssessment, weather_data: weatherData ? { area: weatherData.area, current: weatherData.current, next_hours: weatherData.nextHours } : null, sources: guides.map((guide) => ({ label: guide.source, url: guide.source_url })) })
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : 'The pesticide analysis could not be completed. Please try again.' }, 502)
   }
