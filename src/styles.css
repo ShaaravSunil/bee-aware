@@ -119,10 +119,11 @@ p { overflow-wrap: anywhere; }
 .check-screen:not(.has-preview) { padding-top: 30px; }
 .check-screen:not(.has-preview) .page-header { justify-content: center; text-align: center; margin-bottom: 34px; }
 .upload-card { max-width: 690px; margin: 0 auto; padding: 12px; box-shadow: 0 12px 35px #173f3506; }
-.image-dropzone { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 385px; padding: 40px 24px; border: 1.5px dashed #cdd6bd; border-radius: 12px; background: linear-gradient(145deg,#fcfdf8,#fffcf0); cursor: pointer; text-align: center; transition: background .15s, border-color .15s; }
+.image-dropzone { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 385px; padding: 40px 24px; border: 1.5px dashed #cdd6bd; border-radius: 12px; background: linear-gradient(145deg,#fcfdf8,#fffcf0); text-align: center; transition: background .15s, border-color .15s; }
 .image-dropzone:hover, .image-dropzone.is-dragging { background: #fff8df; border-color: #8d9f6b; }
 .upload-card:has(~ *) { margin-bottom: 20px; }
-.check-screen:has(#label-upload:focus-visible) .image-dropzone, .check-screen:has(#label-upload:focus-visible) .label-preview-photo { outline: 3px solid #327b63; outline-offset: 4px; }
+.photo-picker { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; width: 100%; }
+.photo-picker .button { min-height: 48px; flex: 1 1 170px; min-width: 0; }
 .upload-art { position: relative; display: grid; place-items: center; width: 100px; height: 100px; margin-bottom: 26px; border-radius: 28px; background: #fbecc0; transform: rotate(-5deg); }
 .upload-art > .icon { width: 42px; height: 42px; transform: rotate(5deg); }
 .upload-art-leaf { position: absolute; display: grid; place-items: center; right: -13px; bottom: -4px; width: 38px; height: 38px; border: 4px solid #fffdf6; border-radius: 50%; background: #dcebd7; color: #3e6748; }
@@ -132,7 +133,10 @@ p { overflow-wrap: anywhere; }
 .image-dropzone small { margin-top: 16px; font-size: 13px; color: var(--muted); }
 .image-dropzone .button { padding: 13px 23px; min-height: 50px; }
 .label-preview { display: flex; align-items: center; gap: 18px; margin-bottom: 22px; padding: 12px 18px 12px 12px; }
-.label-preview-photo { display: block; width: 84px; height: 84px; border: 1px solid var(--line); border-radius: 10px; background: var(--background); cursor: pointer; flex: 0 0 auto; overflow: hidden; }
+.label-preview-photo { display: block; width: 84px; height: 84px; border: 1px solid var(--line); border-radius: 10px; background: var(--background); flex: 0 0 auto; overflow: hidden; }
+.label-preview-actions { min-width: 0; flex: 1; }
+.label-preview-actions .photo-picker { justify-content: flex-start; margin-top: 8px; gap: 8px; }
+.label-preview-actions .button { padding: 10px 14px; font-size: 14px; }
 .label-preview-photo img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .label-preview strong { font-size: 15px; font-weight: 600; }
 .analysis-progress { padding: 44px 24px; text-align: center; }

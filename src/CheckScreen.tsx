@@ -1,9 +1,10 @@
-import { ChangeEvent, DragEvent, useEffect, useRef, useState } from 'react'
+import { DragEvent, useEffect, useRef, useState } from 'react'
 import { EPA_LABEL_SEARCH, Risk, riskLabels } from './data'
 import { EmergencyPesticide } from './emergency'
 import { PromptSet } from './prompts'
+import { PhotoPicker } from './PhotoPicker'
 import type { ModelAssessment } from './modelTypes'
-import { Button, Card, Disclosure, Icon, PageHeader, Status, Tone } from './ui'
+import { Card, Disclosure, Icon, PageHeader, Status, Tone } from './ui'
 
 export type SavedLocation = { latitude: number; longitude: number; accuracy: number; savedAt: string }
 type Identification = { identified: boolean; product_name: string; active_ingredients: string[]; concentration: string; epa_registration_number: string; confidence: string; evidence: string; visible_directions: string[] }
@@ -106,7 +107,6 @@ export function CheckScreen({ prompts, savedLocation, useToxicityModel, onIdenti
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [dragging, setDragging] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
   const busyRef = useRef(false)
   const requestRef = useRef<AbortController | null>(null)
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
@@ -141,29 +141,26 @@ export function CheckScreen({ prompts, savedLocation, useToxicityModel, onIdenti
     } finally {
       busyRef.current = false
       setBusy(false)
-      if (inputRef.current) inputRef.current.value = ''
     }
   }
 
-  function onFileChange(event: ChangeEvent<HTMLInputElement>) { void analyzeFile(event.target.files?.[0]) }
-  function onDrop(event: DragEvent<HTMLLabelElement>) { event.preventDefault(); void analyzeFile(event.dataTransfer.files?.[0]) }
+  function onDrop(event: DragEvent<HTMLDivElement>) { event.preventDefault(); void analyzeFile(event.dataTransfer.files?.[0]) }
 
   return <section className={`check-screen ${preview ? 'has-preview' : ''}`}>
     <PageHeader title="Check a pesticide" />
-    <input className="sr-only" ref={inputRef} id="label-upload" type="file" accept="image/*" capture="environment" onChange={onFileChange} disabled={busy} />
     {!preview ? <Card className="upload-card">
-      <label className={`image-dropzone ${dragging ? 'is-dragging' : ''}`} htmlFor="label-upload" onDragOver={(event) => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
+      <div className={`image-dropzone ${dragging ? 'is-dragging' : ''}`} onDragOver={(event) => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
         <span className="upload-art"><Icon name="camera" /><span className="upload-art-leaf"><Icon name="leaf" /></span></span>
         <h2>A photo is all it takes</h2>
         <p>Take a picture of the label or upload one.</p>
-        <span className="button button-primary"><Icon name="image" />Choose a label photo</span>
+        <PhotoPicker disabled={busy} onPhoto={(file) => void analyzeFile(file)} />
         <small>JPG, PNG or WebP · up to 15 MB</small>
-      </label>
+      </div>
     </Card> : <>
-      <Card className="label-preview"><label htmlFor="label-upload" className="label-preview-photo" title="Choose a new label photo"><img src={preview} alt="Your uploaded pesticide label" /></label><strong>Your label photo</strong></Card>
+      <Card className="label-preview"><div className="label-preview-photo"><img src={preview} alt="Your uploaded pesticide label" /></div><div className="label-preview-actions"><strong>Your label photo</strong><PhotoPicker disabled={busy} onPhoto={(file) => void analyzeFile(file)} /></div></Card>
       {busy && <Card className="analysis-progress" role="status"><span className="spinner" /><h2>Reading your label</h2><p>Checking ingredients, bee risk, and local weather.</p><div className="analysis-steps"><span><Icon name="file" />Label</span><span><Icon name="shield" />Safety</span><span><Icon name="cloud" />Weather</span></div></Card>}
       {analysis && <div aria-live="polite"><AnalysisResults analysis={analysis} /></div>}
     </>}
-    {error && <Card className="error-card" role="alert"><Icon name="alert" /><div><h2>Let’s try again</h2><p>{error}</p>{preview && <Button variant="secondary" onClick={() => inputRef.current?.click()}><Icon name="camera" />Choose another photo</Button>}</div></Card>}
+    {error && <Card className="error-card" role="alert"><Icon name="alert" /><div><h2>Let’s try again</h2><p>{error}</p></div></Card>}
   </section>
 }

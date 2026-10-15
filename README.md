@@ -16,7 +16,7 @@ Vite serves the static interface only. The `/api/analyze` and `/api/chat` endpoi
 
 - Check is the starting page. Main destinations are Check, Chat, Safety, Location, Prompts, and Profile, shown in a desktop sidebar and a single-row mobile menu.
 - Emergency remembers the latest identified pesticide on this device, including its name, ingredients, concentration, and EPA registration number when available. It shows matching curated ingredient precautions and a product-label lookup alongside official emergency contacts. If no ingredient guide matches, it directs users to the exact label and Poison Control for product-specific guidance. It never uses an AI-generated treatment recommendation.
-- The Check page starts with a pesticide-label image upload. Choosing an image immediately sends it to the same-origin Worker for label identification, bee/human-safety context, and a weather assessment when weather data is available.
+- The Check page offers **Take a photo** (mobile camera) and **Upload a photo** (photo library/files). Camera capture requests the rear camera where supported; browsers without capture support use their normal file picker. Both actions immediately run the same label analysis, and remain available beside the compact preview for another check. Cancelling a picker keeps the existing result. Desktop drag-and-drop is also supported.
 - The image is not saved by the app. It is sent to OpenAI through the Worker; the Worker uses `store: false` for Responses API calls.
 - Location and Prompts have their own tabs in the main navigation. Browser geolocation is requested only when the user taps its button. Coordinates are saved in local storage, used for Open-Meteo weather, and are not sent to OpenAI. If no saved location exists, Cloudflare's approximate network location is used when available.
 - The Prompts page shows one editor at a time for Chat, Label, Bee safety, and Weather. Switching editors preserves drafts; Save changes persists all four prompts for later requests. Fixed safety instructions on the server cannot be overridden by editable prompts.
@@ -57,7 +57,7 @@ npm run build
 
 No EPA data is fetched from a third party during a chat request. The Worker loads the static JSON through its assets binding and caches its search index. Pages Functions use a same-origin asset fetch. The first lookup builds the index; include this cold-start CPU cost when choosing Cloudflare limits for a public deployment.
 
-The interface uses DM Sans, warm white surfaces, honey accents, and deep green controls. Result cards separate bee risk, people safety, and weather; label details and sources expand on demand. The uploaded-photo preview is compact and can be selected to choose a new photo. Keyboard focus, reduced motion, and large tap targets are supported.
+The interface uses DM Sans, warm white surfaces, honey accents, and deep green controls. Result cards separate bee risk, people safety, and weather; label details and sources expand on demand. The uploaded-photo preview is compact, with separate camera and upload controls. Keyboard focus, reduced motion, and large tap targets are supported.
 
 Always verify the exact product, crop, and use on its current label. AI output and this guide are educational only—not product clearance, medical advice, or agronomic advice.
 
