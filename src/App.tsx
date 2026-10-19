@@ -143,7 +143,7 @@ function App() {
         {screen === 'safety' && <SafetyScreen />}
         {screen === 'profile' && <ProfileScreen historyCount={history.length} storageNote={storageNote} onClear={clearHistory} dataSource={dataSource} useToxicityModel={useToxicityModel} onModelChange={changeModelSetting} onSettings={() => navigate('settings')} onPrompts={() => navigate('prompts')} onLocation={() => navigate('location')} />}
         {screen === 'settings' && <SettingsScreen dataSource={dataSource} onChange={setDataSource} />}
-        {screen === 'chat' && <ChatScreen prompts={prompts} onPrompts={() => navigate('prompts')} />}
+        {screen === 'chat' && <ChatScreen prompts={prompts} pesticide={emergencyPesticide} onPrompts={() => navigate('prompts')} />}
         {screen === 'prompts' && <PromptsScreen prompts={prompts} onSave={savePrompts} />}
         {screen === 'location' && <LocationScreen savedLocation={savedLocation} onSave={(next) => { try { window.localStorage.setItem(LOCATION_KEY, JSON.stringify(next)); setSavedLocation(next); return true } catch { return false } }} onClear={() => { try { window.localStorage.removeItem(LOCATION_KEY); setSavedLocation(null); return true } catch { return false } }} />}
       </main>

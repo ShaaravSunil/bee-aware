@@ -84,6 +84,7 @@ export function AnalysisResults({ analysis }: { analysis: PesticideAnalysis }) {
     <Card className="product-card">
       <div className="card-heading"><span className="icon-tile"><Icon name="file" /></span><div><span className="small-label">Product identified</span><h2>{identification.product_name || 'Your pesticide'}</h2></div></div>
       <p className="product-ingredient"><strong>Active ingredient{identification.active_ingredients.length === 1 ? '' : 's'}</strong>{identification.active_ingredients.join(', ') || 'Not visible on this photo'}</p>
+      <a className="button button-secondary pesticide-chat-link" href="#chat"><Icon name="chat" />Ask about this pesticide</a>
       <Disclosure title="Label details"><dl className="detail-list">{identification.concentration && <div><dt>Concentration</dt><dd>{identification.concentration}</dd></div>}{identification.epa_registration_number && <div><dt>EPA registration</dt><dd>{identification.epa_registration_number}</dd></div>}<div><dt>Photo confidence</dt><dd>{identification.confidence || 'Not reported'}</dd></div></dl>{identification.evidence && <p>{identification.evidence}</p>}{identification.visible_directions?.length > 0 && <><h3>Directions in the photo</h3><BulletList items={identification.visible_directions} /></>}</Disclosure>
     </Card>
     <div className="result-grid">
